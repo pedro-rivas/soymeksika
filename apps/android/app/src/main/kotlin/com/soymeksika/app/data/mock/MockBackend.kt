@@ -3,6 +3,7 @@ package com.soymeksika.app.data.mock
 import com.soymeksika.app.data.AuthRepository
 import com.soymeksika.app.data.EventRepository
 import com.soymeksika.app.data.GameRepository
+import com.soymeksika.app.data.NoPlaysLeftException
 import com.soymeksika.app.data.RewardsRepository
 import com.soymeksika.app.data.model.AdResult
 import com.soymeksika.app.data.model.Badge
@@ -113,6 +114,9 @@ class MockBackend : AuthRepository, EventRepository, GameRepository, RewardsRepo
     private var pendingPhone = ""
     private var attemptsLeft = 3
 
+    /** Phones locked after three wrong codes, until the given time. */
+    private val lockedUntil = mutableMapOf<String, Instant>()
+
     private val me = MutableStateFlow(
         Player(
             id = "me",
@@ -128,13 +132,19 @@ class MockBackend : AuthRepository, EventRepository, GameRepository, RewardsRepo
     )
     private var myRounds = 22
 
+    /** Official rounds the player may start without an ad (one free per day, +1 per rewarded ad). */
+    private val credits = MutableStateFlow(1)
+    private var strikes = 0
+
     override suspend fun sendCode(phone: String): Result<Unit> {
         latency()
         if (phone.length != 10 || phone.any { !it.isDigit() }) {
             return Result.failure(IllegalArgumentException("El número debe tener 10 dígitos."))
         }
+        if (phone != pendingPhone || lockedUntil[phone]?.isAfter(Instant.now()) != true) {
+            attemptsLeft = 3
+        }
         pendingPhone = phone
-        attemptsLeft = 3
         return Result.success(Unit)
     }
 
@@ -143,7 +153,11 @@ class MockBackend : AuthRepository, EventRepository, GameRepository, RewardsRepo
         if (attemptsLeft <= 0) return VerifyResult.TooManyAttempts
         if (code == "000000") {
             attemptsLeft--
-            return if (attemptsLeft <= 0) VerifyResult.TooManyAttempts else VerifyResult.WrongCode(attemptsLeft)
+            if (attemptsLeft <= 0) {
+                lockedUntil[pendingPhone] = Instant.now().plus(Duration.ofMinutes(10))
+                return VerifyResult.TooManyAttempts
+            }
+            return VerifyResult.WrongCode(attemptsLeft)
         }
         val masked = "+52 •• •••• " + pendingPhone.takeLast(4).ifEmpty { "5678" }
         me.update { it.copy(phoneMasked = masked) }
@@ -189,9 +203,10 @@ class MockBackend : AuthRepository, EventRepository, GameRepository, RewardsRepo
     private fun pastStandings(eventId: String): List<Standing> {
         val (winner, myRank) = when (eventId) {
             "copa-patria" -> ("norteño_rapido" to 133) to 3
-            else -> ("la_guera_mx" to 139) to 15
+            else -> ("la_guera_mx" to 139) to 8
         }
-        val field = listOf(winner) + others.filter { it.first != winner.first }.map { (n, s) -> n to s - 5 }
+        // Everyone else scored lower than the champion in that event.
+        val field = listOf(winner) + others.filter { it.first != winner.first }.map { (n, s) -> n to s - (others.first().second - winner.second) - 2 }
         val withMe = field.toMutableList().apply {
             val myScore = (field[myRank - 2].second + field[myRank - 1].second) / 2
             add(myRank - 1, me.value.nickname to myScore)
@@ -225,13 +240,13 @@ class MockBackend : AuthRepository, EventRepository, GameRepository, RewardsRepo
         )
     }
 
-    override fun home(): Flow<HomeState> = combine(DemoSettings.home, me) { scenario, _ ->
+    override fun home(): Flow<HomeState> = combine(DemoSettings.home, me, credits) { scenario, _, freeRounds ->
         when (scenario) {
             DemoSettings.HomeScenario.LIVE -> HomeState.Live(
                 event = liveEvent,
                 myStats = myStats(),
                 top3 = standings().take(3),
-                freeRoundsLeft = 1,
+                freeRoundsLeft = freeRounds,
             )
             DemoSettings.HomeScenario.UPCOMING -> HomeState.Upcoming(
                 event = upcomingEvent,
@@ -256,7 +271,20 @@ class MockBackend : AuthRepository, EventRepository, GameRepository, RewardsRepo
             event = event,
             top = all.take(50),
             me = mine,
-            myStats = if (live) myStats() else mine?.let { MyEventStats(it.score, it.rank, 18, 0, null) },
+            myStats = if (live) {
+                myStats()
+            } else {
+                mine?.let {
+                    val tenth = all.filterNot { s -> s.isMe }.getOrNull(9)?.score ?: 0
+                    MyEventStats(
+                        best = it.score,
+                        rank = it.rank,
+                        roundsPlayed = 18,
+                        pointsToTop10 = if (it.rank <= 10) 0 else tenth - it.score + 1,
+                        pointsToNextRank = all.getOrNull(it.rank - 2)?.let { above -> above.score - it.score + 1 },
+                    )
+                }
+            },
         )
     }.onStart { latency() }
 
@@ -288,7 +316,7 @@ class MockBackend : AuthRepository, EventRepository, GameRepository, RewardsRepo
 
     private val badges = MutableStateFlow(
         listOf(
-            Badge("top10-reto-navideno", "Top 10", "Reto Navideño", "10", BadgeKind.TOP10, earned = true, isNew = true, eventId = "reto-navideno"),
+            Badge("top10-copa-de-muertos", "Top 10", "Copa de Muertos", "10", BadgeKind.TOP10, earned = true, isNew = true, eventId = "copa-de-muertos"),
             Badge("bronze-copa-patria", "Bronce", "Copa Patria", "3", BadgeKind.BRONZE, earned = true, eventId = "copa-patria"),
             Badge("participant", "Participante", "4 eventos", "x4", BadgeKind.PARTICIPANT, earned = true),
             Badge("crown", "Corona", "Gana un evento", "1", BadgeKind.CROWN, earned = false),
@@ -318,9 +346,9 @@ class MockBackend : AuthRepository, EventRepository, GameRepository, RewardsRepo
     override suspend fun hallOfFame(): List<Champion> {
         latency()
         return listOf(
-            Champion("dedos_de_oro", "Reto Navideño", "dic 2026", 142),
             Champion("la_guera_mx", "Copa de Muertos", "nov 2026", 139),
             Champion("norteño_rapido", "Copa Patria", "sep 2026", 133),
+            Champion("chilango_tap", "Copa de Verano", "jul 2026", 128),
         )
     }
 
@@ -328,6 +356,10 @@ class MockBackend : AuthRepository, EventRepository, GameRepository, RewardsRepo
 
     override suspend fun startRound(eventId: String?): Result<RoundTicket> {
         latency()
+        if (eventId != null) {
+            if (credits.value <= 0) return Result.failure(NoPlaysLeftException())
+            credits.update { it - 1 }
+        }
         return Result.success(
             RoundTicket(
                 roundId = UUID.randomUUID().toString(),
@@ -347,11 +379,11 @@ class MockBackend : AuthRepository, EventRepository, GameRepository, RewardsRepo
         if (ticket.practice) return RoundOutcome.Practice(replay.hits)
 
         when (DemoSettings.round.value) {
-            DemoSettings.RoundScenario.REJECTED -> return RoundOutcome.Rejected(score = maxOf(replay.hits, 214), strike = 1, maxStrikes = 3)
+            DemoSettings.RoundScenario.REJECTED -> return reject(maxOf(replay.hits, 214))
             DemoSettings.RoundScenario.OFFLINE -> return RoundOutcome.PendingUpload(replay.hits)
             DemoSettings.RoundScenario.ACCEPTED -> Unit
         }
-        if (replay.flags.isNotEmpty()) return RoundOutcome.Rejected(replay.hits, strike = 1, maxStrikes = 3)
+        if (replay.flags.isNotEmpty()) return reject(replay.hits)
 
         val before = myStats()
         val previousBest = me.value.record
@@ -371,10 +403,18 @@ class MockBackend : AuthRepository, EventRepository, GameRepository, RewardsRepo
         )
     }
 
+    private fun reject(score: Int): RoundOutcome.Rejected {
+        strikes = minOf(strikes + 1, 3)
+        return RoundOutcome.Rejected(score = score, strike = strikes, maxStrikes = 3)
+    }
+
     override suspend fun showRewardedAd(): AdResult {
-        delay(1_500)
+        delay(DemoSettings.AD_MS)
         return when (DemoSettings.ad.value) {
-            DemoSettings.AdScenario.REWARDED -> AdResult.Rewarded
+            DemoSettings.AdScenario.REWARDED -> {
+                credits.update { it + 1 } // the server's SSV callback grants the round
+                AdResult.Rewarded
+            }
             DemoSettings.AdScenario.NO_FILL -> AdResult.NoFill
             DemoSettings.AdScenario.CLOSED_EARLY -> AdResult.ClosedEarly
             DemoSettings.AdScenario.DAILY_LIMIT -> AdResult.DailyLimit

@@ -20,6 +20,8 @@ import com.soymeksika.app.R
 data class SoyColors(
     val ground: Color = Color(0xFF14101C),
     val surface: Color = Color(0xFF221B2E),
+    /** Bottom bar and other app chrome. */
+    val chrome: Color = Color(0xFF1A1524),
     val surfaceHigh: Color = Color(0xFF2E2540),
     val locked: Color = Color(0xFF3A2F4D),
     val rosa: Color = Color(0xFFD6006F),

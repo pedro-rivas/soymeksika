@@ -3,6 +3,7 @@ package com.soymeksika.app.ui.game
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.SystemClock
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -42,6 +43,7 @@ fun GameRoute(eventId: String?, onExit: () -> Unit, onOpenLeaderboard: (eventId:
     when (val s = state) {
         is GameUiState.Starting -> ReadyScreen(header = null, practice = s.practice, count = null)
         GameUiState.StartFailed -> StartFailedScreen(onRetry = viewModel::startRound, onExit = onExit)
+        GameUiState.NeedsAd -> NeedsAdScreen(onWatchAd = viewModel::watchAd, onExit = onExit)
         is GameUiState.Ready -> ReadyScreen(s.header, s.header.practice, s.count)
         is GameUiState.Playing -> {
             // One simulation step per frame. Only the field's draw pass and the HUD leaves read
@@ -92,8 +94,9 @@ private fun shareScore(context: Context, score: Int) {
 
 /** Opens the mail app to appeal a rejected round. */
 private fun appeal(context: Context, roundId: String) {
-    val mail = Intent(Intent.ACTION_SENDTO, "mailto:$SUPPORT_EMAIL".toUri())
-        .putExtra(Intent.EXTRA_SUBJECT, context.getString(R.string.rejected_appeal_subject, roundId))
+    // Mail apps ignore EXTRA_SUBJECT on ACTION_SENDTO, so the subject goes in the mailto URI.
+    val subject = Uri.encode(context.getString(R.string.rejected_appeal_subject, roundId))
+    val mail = Intent(Intent.ACTION_SENDTO, "mailto:$SUPPORT_EMAIL?subject=$subject".toUri())
     try {
         context.startActivity(mail)
     } catch (_: ActivityNotFoundException) {

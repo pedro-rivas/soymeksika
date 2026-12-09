@@ -1,5 +1,6 @@
 package com.soymeksika.app.ui.profile
 
+import com.soymeksika.app.ui.components.rememberNotificationPermission
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.widget.Toast
@@ -157,6 +158,7 @@ internal fun ProfileRouteContent(onOpenTrophies: () -> Unit, onOpenEventHistory:
     val viewModel = viewModel { ProfileViewModel(container.auth) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val noAppMessage = stringResource(R.string.profile_no_app)
+    val requestNotifications = rememberNotificationPermission()
 
     ProfileScreen(
         state = state,
@@ -173,7 +175,9 @@ internal fun ProfileRouteContent(onOpenTrophies: () -> Unit, onOpenEventHistory:
                     Toast.makeText(context, noAppMessage, Toast.LENGTH_SHORT).show()
                 }
             },
-            onNotificationsChange = viewModel::setNotifications,
+            onNotificationsChange = { enabled ->
+                if (enabled) requestNotifications(viewModel::setNotifications) else viewModel.setNotifications(false)
+            },
             onShowDialog = viewModel::showDialog,
             onDismissDialog = viewModel::dismissDialog,
             onConfirmDialog = viewModel::confirmDialog,

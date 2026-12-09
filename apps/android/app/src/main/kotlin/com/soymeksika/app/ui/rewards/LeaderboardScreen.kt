@@ -103,6 +103,7 @@ data class LeaderboardUiState(
 class LeaderboardViewModel(
     private val eventId: String?,
     private val events: EventRepository,
+    showPast: Boolean = false,
 ) : ViewModel() {
     private val _state = MutableStateFlow(LeaderboardUiState())
     val state: StateFlow<LeaderboardUiState> = _state.asStateFlow()
@@ -113,6 +114,7 @@ class LeaderboardViewModel(
 
     init {
         loadBoard()
+        if (showPast) selectTab(LeaderboardTab.PAST)
     }
 
     fun selectTab(tab: LeaderboardTab) {

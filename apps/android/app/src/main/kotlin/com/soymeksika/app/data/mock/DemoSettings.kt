@@ -25,6 +25,9 @@ object DemoSettings {
     val ad = MutableStateFlow(AdScenario.REWARDED)
     val round = MutableStateFlow(RoundScenario.ACCEPTED)
 
+    /** How long the pretend rewarded ad runs. */
+    const val AD_MS = 5_000L
+
     /** Pretend network latency so loading states are visible. */
     var latencyMs: Long = 450
 }

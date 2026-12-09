@@ -1,5 +1,6 @@
 package com.soymeksika.app.ui.auth
 
+import com.soymeksika.app.ui.components.rememberNotificationPermission
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -139,13 +140,16 @@ internal fun ProfileSetupRouteContent(onOpenRules: () -> Unit) {
     val container = LocalContext.current.appContainer
     val viewModel = viewModel { ProfileSetupViewModel(container.auth) }
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val requestNotifications = rememberNotificationPermission()
     ProfileSetupScreen(
         state = state,
         onNicknameChange = viewModel::onNicknameChange,
         onStateChange = viewModel::onStateChange,
         onAdultChange = viewModel::onAdultChange,
         onAcceptRulesChange = viewModel::onAcceptRulesChange,
-        onNotificationsChange = viewModel::onNotificationsChange,
+        onNotificationsChange = { checked ->
+            if (checked) requestNotifications(viewModel::onNotificationsChange) else viewModel.onNotificationsChange(false)
+        },
         onOpenRules = onOpenRules,
         onSubmit = viewModel::submit,
     )

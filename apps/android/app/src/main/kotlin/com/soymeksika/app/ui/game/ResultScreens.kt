@@ -101,14 +101,14 @@ internal fun TimeUpScreen(
             SoyButton(
                 stringResource(R.string.timeup_watch_ad),
                 onClick = onWatchAd,
-                style = SoyButtonStyle.Gold,
+                style = SoyButtonStyle.Primary,
                 leadingIcon = { Icon(GameIcons.Video, contentDescription = null, modifier = Modifier.size(20.dp)) },
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedAction(stringResource(R.string.timeup_ranking), onOpenLeaderboard, Modifier.weight(1f))
                 OutlinedAction(stringResource(R.string.timeup_share), onShare, Modifier.weight(1f))
             }
-            SoyTextButton(stringResource(R.string.timeup_home), onClick = onExit, color = colors.muted)
+            SoyTextButton(stringResource(R.string.timeup_home), onClick = onExit)
         },
     )
 }
@@ -132,8 +132,8 @@ internal fun PracticeTimeUpScreen(score: Int, onPlayAgain: () -> Unit, onExit: (
             TimeUpScore(score)
         },
         actions = {
-            SoyButton(stringResource(R.string.timeup_practice_again), onClick = onPlayAgain, style = SoyButtonStyle.Gold)
-            SoyTextButton(stringResource(R.string.timeup_home), onClick = onExit, color = colors.muted)
+            SoyButton(stringResource(R.string.timeup_practice_again), onClick = onPlayAgain)
+            SoyTextButton(stringResource(R.string.timeup_home), onClick = onExit)
         },
     )
 }

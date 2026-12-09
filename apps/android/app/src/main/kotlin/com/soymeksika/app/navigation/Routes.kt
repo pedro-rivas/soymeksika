@@ -26,7 +26,8 @@ sealed class Route(
     // Bottom bar tabs
     @Serializable data object Home : Route(isTopLevel = true)
 
-    @Serializable data class Ranking(val eventId: String? = null) : Route(isTopLevel = true)
+    /** [showPast] opens the "Eventos pasados" tab. */
+    @Serializable data class Ranking(val eventId: String? = null, val showPast: Boolean = false) : Route(isTopLevel = true)
 
     @Serializable data object Profile : Route(isTopLevel = true)
 

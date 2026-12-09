@@ -1,7 +1,14 @@
 package com.soymeksika.app.navigation
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,20 +17,20 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -116,13 +123,14 @@ fun AppNavigation(modifier: Modifier = Modifier) {
                 entry<Route.Ranking> { key ->
                     LeaderboardRoute(
                         eventId = key.eventId,
+                        showPast = key.showPast,
                         onOpenEventResults = { eventId -> navigator.navigate(Route.EventEnded(eventId)) },
                     )
                 }
                 entry<Route.Profile> {
                     ProfileRoute(
                         onOpenTrophies = { navigator.navigate(Route.TrophyCase) },
-                        onOpenEventHistory = { navigator.selectTab(Route.Ranking()) },
+                        onOpenEventHistory = { navigator.navigate(Route.Ranking(showPast = true)) },
                         onOpenRules = { navigator.navigate(Route.Rules) },
                     )
                 }
@@ -150,7 +158,8 @@ fun AppNavigation(modifier: Modifier = Modifier) {
                         eventId = key.eventId,
                         onBack = navigator::goBack,
                         onOpenBadge = { badgeId -> navigator.navigate(Route.BadgeUnlocked(badgeId)) },
-                        onOpenLeaderboard = { navigator.selectTab(Route.Ranking(key.eventId)) },
+                        // Pushed, so Back returns to the results instead of Home.
+                        onOpenLeaderboard = { navigator.navigate(Route.Ranking(key.eventId)) },
                     )
                 }
                 entry<Route.BadgeUnlocked> { key ->
@@ -178,40 +187,43 @@ fun AppNavigation(modifier: Modifier = Modifier) {
 private data class Tab(val route: Route, val label: Int, val icon: ImageVector)
 
 private val tabs = listOf(
-    Tab(Route.Home, R.string.tab_home, Icons.Filled.Home),
-    Tab(Route.Ranking(), R.string.tab_ranking, Icons.Filled.Star),
-    Tab(Route.Profile, R.string.tab_profile, Icons.Filled.Person),
+    Tab(Route.Home, R.string.tab_home, NavIcons.Home),
+    Tab(Route.Ranking(), R.string.tab_ranking, NavIcons.Ranking),
+    Tab(Route.Profile, R.string.tab_profile, NavIcons.Profile),
 )
 
+/** Bottom bar as in the design: outline icons, pink label for the current tab, no pill. */
 @Composable
 private fun BottomBar(current: Route?, onSelect: (Route) -> Unit) {
     val colors = LocalSoyColors.current
-    NavigationBar(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(colors.surface)
-            .navigationBarsPadding(),
-        containerColor = colors.surface,
-        windowInsets = WindowInsets(0),
-    ) {
-        tabs.forEach { tab ->
-            val selected = when (tab.route) {
-                is Route.Ranking -> current is Route.Ranking
-                else -> current == tab.route
+    Column(Modifier.fillMaxWidth().background(colors.chrome).navigationBarsPadding()) {
+        HorizontalDivider(color = colors.surfaceHigh)
+        Row(Modifier.fillMaxWidth().height(76.dp).selectableGroup()) {
+            tabs.forEach { tab ->
+                val selected = when (tab.route) {
+                    is Route.Ranking -> current is Route.Ranking
+                    else -> current == tab.route
+                }
+                val tint = if (selected) colors.rosaLight else colors.muted
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .selectable(selected = selected, role = Role.Tab, onClick = { if (!selected) onSelect(tab.route) }),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+                ) {
+                    Icon(tab.icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+                    Text(
+                        stringResource(tab.label),
+                        color = tint,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontSize = 12.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                        ),
+                    )
+                }
             }
-            NavigationBarItem(
-                selected = selected,
-                onClick = { if (!selected) onSelect(tab.route) },
-                icon = { Icon(tab.icon, contentDescription = null) },
-                label = { Text(stringResource(tab.label)) },
-                colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = colors.gold,
-                    selectedTextColor = colors.gold,
-                    indicatorColor = colors.surfaceHigh,
-                    unselectedIconColor = colors.muted,
-                    unselectedTextColor = colors.muted,
-                ),
-            )
         }
     }
 }

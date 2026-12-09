@@ -9,6 +9,8 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.soymeksika.app.data.GameRepository
+import com.soymeksika.app.data.NoPlaysLeftException
+import com.soymeksika.app.data.mock.DemoSettings
 import com.soymeksika.app.data.model.AdResult
 import com.soymeksika.app.data.model.RoundOutcome
 import com.soymeksika.app.data.model.RoundTicket
@@ -41,6 +43,9 @@ sealed interface GameUiState {
     data class Starting(val practice: Boolean) : GameUiState
 
     data object StartFailed : GameUiState
+
+    /** No official round left: watch a rewarded ad to get one. */
+    data object NeedsAd : GameUiState
 
     /** 3a. [count] goes 3, 2, 1, then 0 for "¡Ya!". */
     data class Ready(val header: RoundHeader, val count: Int) : GameUiState
@@ -177,8 +182,8 @@ class GameViewModel(private val eventId: String?, private val game: GameReposito
             } catch (e: Exception) {
                 Result.failure(e)
             }
-            val t = result.getOrElse {
-                _state.value = GameUiState.StartFailed
+            val t = result.getOrElse { error ->
+                _state.value = if (error is NoPlaysLeftException) GameUiState.NeedsAd else GameUiState.StartFailed
                 return@launch
             }
             ticket = t
@@ -316,6 +321,15 @@ class GameViewModel(private val eventId: String?, private val game: GameReposito
                 RoundOutcome.PendingUpload(finishedScore)
             }
             _state.value = GameUiState.Result(header, t.roundId, outcome)
+            if (outcome is RoundOutcome.Accepted && outcome.verifying) {
+                // TODO(backend): the server confirms the replay; until then the mock clears it after a moment.
+                timerJob = viewModelScope.launch {
+                    delay(VERIFY_MS)
+                    _state.update { s ->
+                        if (s is GameUiState.Result && s.outcome === outcome) s.copy(outcome = outcome.copy(verifying = false)) else s
+                    }
+                }
+            }
             val pendingFor = SystemClock.elapsedRealtime() - endedAt
             if (outcome is RoundOutcome.PendingUpload && pendingFor < UPLOAD_WINDOW_MS) {
                 timerJob = viewModelScope.launch {
@@ -345,7 +359,8 @@ class GameViewModel(private val eventId: String?, private val game: GameReposito
 
     private companion object {
         const val TICK_MS = 50L
-        const val AD_SECONDS = 15
+        val AD_SECONDS = (DemoSettings.AD_MS / 1000).toInt()
+        const val VERIFY_MS = 3_000L
         const val NO_FILL_RETRY_SECONDS = 30L
         const val AUTO_RETRY_MS = 15_000L
 

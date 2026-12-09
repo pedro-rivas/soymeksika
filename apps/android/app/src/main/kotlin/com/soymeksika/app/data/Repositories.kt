@@ -59,13 +59,22 @@ interface RewardsRepository {
     suspend fun hallOfFame(): List<Champion>
 }
 
+/** startRound fails with this when the player has no round left: they must watch an ad first. */
+class NoPlaysLeftException : Exception("No rounds left")
+
 interface GameRepository {
-    /** POST /api/rounds/start. Null [eventId] means a practice round (not ranked). */
+    /**
+     * POST /api/rounds/start. Null [eventId] means a practice round (not ranked, always free).
+     * Fails with [NoPlaysLeftException] when an official round needs an ad first.
+     */
     suspend fun startRound(eventId: String?): Result<RoundTicket>
 
-    /** POST /api/rounds/finish with the raw taps; the server replays them with game-core. */
+    /**
+     * POST /api/rounds/finish with the raw taps; the server replays them with game-core.
+     * Network failures come back as [RoundOutcome.PendingUpload], not as exceptions.
+     */
     suspend fun finishRound(ticket: RoundTicket, taps: List<Tap>): RoundOutcome
 
-    /** Shows an AdMob rewarded ad. The credit itself is granted by the server (SSV). */
+    /** Shows an AdMob rewarded ad. On [AdResult.Rewarded] the server has granted one round (SSV). */
     suspend fun showRewardedAd(): AdResult
 }

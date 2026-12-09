@@ -76,7 +76,10 @@
 
     <!-- Rewarded ad unavailable (3f) -->
     <string name="ad_nofill_title">No hay anuncio disponible ahora</string>
-    <string name="ad_nofill_body">A veces no hay anuncios para tu zona. Reintentamos solos; tu lugar en el ranking no cambia.</string>
+    <string name="ad_needed_title">Ya usaste tu partida gratis</string>
+    <string name="ad_needed_body">Mira un anuncio corto y juega otra partida del evento. Tu mejor puntaje es el que cuenta.</string>
+    <string name="ad_needed_cta">Ver anuncio y jugar</string>
+    <string name="ad_nofill_body">A veces no hay anuncios para tu zona. Podrás reintentar en un momento; tu lugar en el ranking no cambia.</string>
     <string name="ad_nofill_next">Nuevo intento en %1$d:%2$02d</string>
     <string name="ad_nofill_ready">Ya puedes reintentar</string>
     <string name="ad_closed_title">Cerraste el anuncio antes</string>

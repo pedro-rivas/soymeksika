@@ -140,6 +140,28 @@ internal fun AdPlayingScreen(secondsLeft: Int, totalSeconds: Int, onClose: () ->
  * 3f. [secondsLeft] is the wait before the next attempt (no fill) or until midnight (daily limit).
  */
 @Composable
+internal fun NeedsAdScreen(onWatchAd: () -> Unit, onExit: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = LocalSoyColors.current
+    ResultLayout(
+        modifier = modifier,
+        centerContent = true,
+        content = {
+            StatusHeader(
+                icon = GameIcons.VideoOff,
+                iconTint = colors.gold,
+                iconBackground = colors.surface,
+                title = stringResource(R.string.ad_needed_title),
+                body = stringResource(R.string.ad_needed_body),
+            )
+        },
+        actions = {
+            SoyButton(stringResource(R.string.ad_needed_cta), onClick = onWatchAd)
+            SoyTextButton(stringResource(R.string.timeup_home), onClick = onExit)
+        },
+    )
+}
+
+@Composable
 internal fun AdUnavailableScreen(
     reason: AdResult,
     secondsLeft: Long,

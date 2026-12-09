@@ -1,5 +1,6 @@
 package com.soymeksika.app.ui.events
 
+import com.soymeksika.app.ui.components.rememberNotificationPermission
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
@@ -19,6 +20,7 @@ fun HomeRoute(
     val container = LocalContext.current.appContainer
     val viewModel = viewModel { HomeViewModel(container.events, container.auth) }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val requestNotifications = rememberNotificationPermission()
     HomeScreen(
         state = state,
         onPlay = onPlay,
@@ -26,8 +28,11 @@ fun HomeRoute(
         onOpenEvent = onOpenEvent,
         onOpenLeaderboard = onOpenLeaderboard,
         onOpenEventResults = onOpenEventResults,
-        onToggleRemindMe = viewModel::toggleRemindMe,
-        onEnableNotifications = viewModel::enableNotifications,
+        onToggleRemindMe = {
+            // Turning the reminder off never needs the permission.
+            if (state.remindMe) viewModel.toggleRemindMe() else requestNotifications { granted -> if (granted) viewModel.toggleRemindMe() }
+        },
+        onEnableNotifications = { requestNotifications { granted -> if (granted) viewModel.enableNotifications() } },
         onRetry = viewModel::retry,
     )
 }
