@@ -16,7 +16,6 @@ object DemoSettings {
         REWARDED("Anuncio OK"),
         NO_FILL("Sin anuncio"),
         CLOSED_EARLY("Cerrado antes"),
-        DAILY_LIMIT("Límite diario"),
     }
 
     enum class RoundScenario(val label: String) { ACCEPTED("Partida válida"), REJECTED("Antitrampas"), OFFLINE("Sin conexión") }

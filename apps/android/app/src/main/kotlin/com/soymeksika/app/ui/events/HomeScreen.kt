@@ -307,7 +307,7 @@ private fun CardStatFrame(label: String, modifier: Modifier = Modifier, value: @
 private fun PlayButton(freeRoundsLeft: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = LocalSoyColors.current
     val label = if (freeRoundsLeft > 0) {
-        pluralStringResource(R.plurals.home_play_free, freeRoundsLeft, freeRoundsLeft)
+        stringResource(R.string.home_play)
     } else {
         stringResource(R.string.home_play_ad)
     }

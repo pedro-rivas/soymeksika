@@ -75,6 +75,9 @@ interface GameRepository {
      */
     suspend fun finishRound(ticket: RoundTicket, taps: List<Tap>): RoundOutcome
 
-    /** Shows an AdMob rewarded ad. On [AdResult.Rewarded] the server has granted one round (SSV). */
+    /**
+     * Shows an AdMob rewarded ad. On [AdResult.Rewarded] the server has granted one round (SSV).
+     * Every round is free and there is no limit on how many ads a player may watch.
+     */
     suspend fun showRewardedAd(): AdResult
 }

@@ -25,8 +25,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.time.Duration
-import java.time.ZonedDateTime
 import kotlin.math.ceil
 
 /** What the round header shows: event or practice, and the best score to beat. */
@@ -66,7 +64,7 @@ sealed interface GameUiState {
     /** 3e. The real ad SDK draws the ad; the app only shows the reward countdown. */
     data class AdPlaying(val secondsLeft: Int, val totalSeconds: Int) : GameUiState
 
-    /** 3f. [secondsLeft] counts down to the next attempt (NoFill) or to midnight (DailyLimit). */
+    /** 3f. [secondsLeft] counts down to the next attempt (NoFill). */
     data class AdUnavailable(val reason: AdResult, val secondsLeft: Long) : GameUiState
 }
 
@@ -275,11 +273,6 @@ class GameViewModel(private val eventId: String?, private val game: GameReposito
             AdResult.Rewarded -> startRound()
             AdResult.NoFill -> adUnavailable(result, NO_FILL_RETRY_SECONDS)
             AdResult.ClosedEarly -> adUnavailable(result, 0)
-            AdResult.DailyLimit -> {
-                val now = ZonedDateTime.now()
-                val midnight = now.toLocalDate().plusDays(1).atStartOfDay(now.zone)
-                adUnavailable(result, Duration.between(now, midnight).seconds)
-            }
         }
     }
 

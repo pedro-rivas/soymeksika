@@ -15,11 +15,8 @@
     <string name="home_stat_in_top10">TOP 10</string>
     <string name="home_stat_in_top10_value">¡Ya!</string>
     <string name="home_stat_in_top10_cd">Ya estás en el top 10</string>
-    <plurals name="home_play_free">
-        <item quantity="one">Jugar · %1$d partida gratis</item>
-        <item quantity="many">Jugar · %1$d partidas gratis</item>
-        <item quantity="other">Jugar · %1$d partidas gratis</item>
-    </plurals>
+    <!-- Every round is free; after the first one each new round starts with a rewarded ad. -->
+    <string name="home_play">Jugar</string>
     <string name="home_play_ad">Jugar · ver anuncio</string>
     <string name="home_top_title">Top del evento</string>
     <string name="home_top_see_all">Ver ranking</string>

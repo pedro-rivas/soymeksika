@@ -417,7 +417,6 @@ class MockBackend : AuthRepository, EventRepository, GameRepository, RewardsRepo
             }
             DemoSettings.AdScenario.NO_FILL -> AdResult.NoFill
             DemoSettings.AdScenario.CLOSED_EARLY -> AdResult.ClosedEarly
-            DemoSettings.AdScenario.DAILY_LIMIT -> AdResult.DailyLimit
         }
     }
 

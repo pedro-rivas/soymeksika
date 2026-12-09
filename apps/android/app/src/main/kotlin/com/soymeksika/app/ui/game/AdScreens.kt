@@ -172,12 +172,10 @@ internal fun AdUnavailableScreen(
     val colors = LocalSoyColors.current
     val (title, body) = when (reason) {
         AdResult.ClosedEarly -> R.string.ad_closed_title to R.string.ad_closed_body
-        AdResult.DailyLimit -> R.string.ad_limit_title to R.string.ad_limit_body
         AdResult.NoFill, AdResult.Rewarded -> R.string.ad_nofill_title to R.string.ad_nofill_body
     }
     val chip = when (reason) {
         AdResult.ClosedEarly -> null
-        AdResult.DailyLimit -> stringResource(R.string.ad_limit_next, secondsLeft / 3600, secondsLeft / 60 % 60, secondsLeft % 60)
         AdResult.NoFill, AdResult.Rewarded ->
             if (secondsLeft > 0) {
                 stringResource(R.string.ad_nofill_next, secondsLeft / 60, secondsLeft % 60)
@@ -211,7 +209,6 @@ internal fun AdUnavailableScreen(
         actions = {
             when (reason) {
                 AdResult.ClosedEarly -> SoyButton(stringResource(R.string.ad_try_again), onClick = onRetry)
-                AdResult.DailyLimit -> Unit
                 AdResult.NoFill, AdResult.Rewarded -> {
                     val ready = secondsLeft <= 0
                     SoyButton(
@@ -247,8 +244,3 @@ private fun AdClosedEarlyPreview() {
     SoyPreview { AdUnavailableScreen(AdResult.ClosedEarly, secondsLeft = 0, onRetry = {}, onExit = {}) }
 }
 
-@Preview(widthDp = 390, heightDp = 844)
-@Composable
-private fun AdDailyLimitPreview() {
-    SoyPreview { AdUnavailableScreen(AdResult.DailyLimit, secondsLeft = 18_723, onRetry = {}, onExit = {}) }
-}

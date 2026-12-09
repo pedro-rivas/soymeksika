@@ -160,8 +160,6 @@ sealed interface AdResult {
     data object NoFill : AdResult
 
     data object ClosedEarly : AdResult
-
-    data object DailyLimit : AdResult
 }
 
 sealed interface VerifyResult {
