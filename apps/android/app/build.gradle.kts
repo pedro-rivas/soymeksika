@@ -20,6 +20,10 @@ val webClientId: String = if (!firebaseConfigured) {
     clients.firstOrNull { it["client_type"] == 3 }?.get("client_id") as String? ?: ""
 }
 
+// Google's published sample IDs for AdMob: they always serve test ads.
+val ADMOB_TEST_APP_ID = "ca-app-pub-3940256099942544~3347511713"
+val ADMOB_TEST_REWARDED_ID = "ca-app-pub-3940256099942544/5224354917"
+
 if (firebaseConfigured) {
     apply(plugin = libs.plugins.google.services.get().pluginId)
     apply(plugin = libs.plugins.firebase.crashlytics.get().pluginId)
@@ -44,9 +48,20 @@ android {
         // (e.g. a preview deployment or http://10.0.2.2:3000 for a local `next dev`).
         val apiBaseUrl = (project.findProperty("soymeksika.apiBaseUrl") as String?) ?: "https://www.soymeksika.com"
         buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
+
+        // AdMob. Defaults are Google's sample IDs, which always serve test ads. Pass the real ones
+        // for release with -Psoymeksika.admobAppId=ca-app-pub-…~… -Psoymeksika.admobRewardedId=ca-app-pub-…/…
+        val admobAppId = (project.findProperty("soymeksika.admobAppId") as String?) ?: ADMOB_TEST_APP_ID
+        val admobRewardedId = (project.findProperty("soymeksika.admobRewardedId") as String?) ?: ADMOB_TEST_REWARDED_ID
+        manifestPlaceholders["admobAppId"] = admobAppId
+        buildConfigField("String", "ADMOB_REWARDED_ID", "\"$admobRewardedId\"")
     }
 
     buildTypes {
+        debug {
+            // Never request real ads from a debug build (Google treats that as invalid traffic).
+            buildConfigField("String", "ADMOB_REWARDED_ID", "\"$ADMOB_TEST_REWARDED_ID\"")
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
@@ -87,9 +102,12 @@ dependencies {
     implementation(libs.firebase.crashlytics)
     implementation(libs.firebase.messaging)
     implementation(libs.firebase.firestore)
+    implementation(libs.firebase.installations)
     implementation(libs.androidx.credentials)
     implementation(libs.androidx.credentials.play.services.auth)
     implementation(libs.googleid)
+    implementation(libs.play.services.ads)
+    implementation(libs.ump)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.graphics)

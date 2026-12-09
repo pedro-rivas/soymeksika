@@ -109,7 +109,7 @@ class ApiGameRepository(
         }
     }
 
-    override suspend fun showRewardedAd(): AdResult = backend.showRewardedAd() // the mock grants the credit
+    override suspend fun showRewardedAd(onShowing: () -> Unit): AdResult = backend.showRewardedAd(onShowing) // the mock grants the credit
 
     /** POSTs JSON with the player's Firebase ID token; retries once with a fresh token on 401. */
     private suspend fun post(path: String, body: JsonObject): JsonObject {

@@ -14,6 +14,10 @@
         android:roundIcon="@mipmap/ic_launcher"
         android:supportsRtl="true"
         android:theme="@style/Theme.SoyMeksika">
+        <!-- AdMob app id (Google's test app unless -Psoymeksika.admobAppId is set). -->
+        <meta-data
+            android:name="com.google.android.gms.ads.APPLICATION_ID"
+            android:value="${admobAppId}" />
         <!-- Firebase Cloud Messaging: defaults for notifications shown while the app is in the background. -->
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_channel_id"

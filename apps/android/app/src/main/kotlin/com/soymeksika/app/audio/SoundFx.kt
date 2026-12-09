@@ -39,14 +39,28 @@ class SoundFx(context: Context) {
     private var musicVolume = 0.7f
     private var ducked = false
 
+    /** Music volume asked for before the loop had loaded; null when nothing is waiting. */
+    @Volatile private var pendingMusic: Float? = null
+
     enum class Sound { POP, THUD, CHIME, TICK, BEEP, GO, WHISTLE, MUSIC }
 
     init {
-        pool.setOnLoadCompleteListener { _, sampleId, status -> if (status == 0) synchronized(loaded) { loaded += sampleId } }
+        pool.setOnLoadCompleteListener { _, sampleId, status ->
+            if (status != 0) return@setOnLoadCompleteListener
+            synchronized(loaded) { loaded += sampleId }
+            // The round started before the loop finished loading: start it now.
+            val wanted = pendingMusic
+            val music = ids[Sound.MUSIC]
+            if (wanted != null && music != null && isLoaded(music)) {
+                pendingMusic = null
+                startMusic(wanted)
+            }
+        }
         val dir = File(context.cacheDir, "sfx").apply { mkdirs() }
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-            Sound.entries.forEach { sound ->
-                val file = File(dir, "${sound.name.lowercase()}-v1.wav")
+            // The loop first: it is the one a round waits for. Every later load re-checks it.
+            (listOf(Sound.MUSIC) + Sound.entries.filter { it != Sound.MUSIC }).forEach { sound ->
+                val file = File(dir, "${sound.name.lowercase()}-v2.wav")
                 if (!file.exists()) writeWav(file, render(sound))
                 ids[sound] = pool.load(file.path, 1)
             }
@@ -54,24 +68,27 @@ class SoundFx(context: Context) {
     }
 
     /** Hit pop; the pitch climbs a semitone per hit in a streak, up to an octave. */
-    fun hit(streak: Int) = play(Sound.POP, volume = 0.8f, rate = 2f.pow(min(streak, 12) / 12f))
+    fun hit(streak: Int) = play(Sound.POP, volume = 1f, rate = 2f.pow(min(streak, 12) / 12f))
 
-    fun miss() = play(Sound.THUD, volume = 0.9f)
+    fun miss() = play(Sound.THUD, volume = 1f)
 
-    fun milestone() = play(Sound.CHIME, volume = 0.8f)
+    fun milestone() = play(Sound.CHIME, volume = 1f)
 
-    fun tick() = play(Sound.TICK, volume = 0.6f)
+    fun tick() = play(Sound.TICK, volume = 0.8f)
 
-    fun countdown(go: Boolean) = play(if (go) Sound.GO else Sound.BEEP, volume = 0.7f)
+    fun countdown(go: Boolean) = play(if (go) Sound.GO else Sound.BEEP, volume = 1f)
 
-    fun whistle() = play(Sound.WHISTLE, volume = 0.8f)
+    fun whistle() = play(Sound.WHISTLE, volume = 1f)
 
     fun startMusic(volume: Float) {
         stopMusic()
         musicVolume = volume
         ducked = false
-        val id = ids[Sound.MUSIC] ?: return
-        if (!isLoaded(id)) return
+        val id = ids[Sound.MUSIC]
+        if (id == null || !isLoaded(id)) {
+            pendingMusic = volume
+            return
+        }
         musicStream = pool.play(id, volume, volume, 0, -1, 1f)
     }
 
@@ -89,6 +106,7 @@ class SoundFx(context: Context) {
     }
 
     fun stopMusic() {
+        pendingMusic = null
         if (musicStream != 0) pool.stop(musicStream)
         musicStream = 0
     }
@@ -126,7 +144,7 @@ class SoundFx(context: Context) {
             phase += freq / RATE
             val attack = min(1.0, i / (0.005 * RATE))
             val env = attack * exp(-4.5 * p)
-            out[i] = (osc(wave, phase) * env * gain * 0.6 * Short.MAX_VALUE).toInt().toShort()
+            out[i] = (osc(wave, phase) * env * gain * 0.9 * Short.MAX_VALUE).toInt().toShort()
         }
         return out
     }
@@ -164,7 +182,10 @@ class SoundFx(context: Context) {
             if (k % 2 == 1) add(k * step, tone(0.02, 6000.0, 6000.0, Wave.SQUARE, gain = 0.08))
             if (k % 8 == 4) add(k * step, tone(0.08, 220.0, 110.0, Wave.TRIANGLE, gain = 0.4))
         }
-        return ShortArray(out.size) { out[it].coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort() }
+        // Normalize so the loop peaks at 90% of full scale.
+        val peak = out.maxOf { abs(it) }.coerceAtLeast(1)
+        val gain = 0.9 * Short.MAX_VALUE / peak
+        return ShortArray(out.size) { (out[it] * gain).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort() }
     }
 
     private fun writeWav(file: File, pcm: ShortArray) {

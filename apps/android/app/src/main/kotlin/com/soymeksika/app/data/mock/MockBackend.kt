@@ -160,6 +160,9 @@ class MockBackend : AuthRepository, EventRepository, GameRepository, RewardsRepo
 
     /** Gives a credit back (the round could not start). */
     fun refundCredit() = credits.update { it + 1 }
+
+    /** One more official round, for watching a rewarded ad to the end. */
+    fun grantAdCredit() = credits.update { it + 1 }
     private var strikes = 0
 
     override suspend fun signInWithGoogle(): GoogleSignInResult {
@@ -510,7 +513,7 @@ class MockBackend : AuthRepository, EventRepository, GameRepository, RewardsRepo
         return RoundOutcome.Rejected(score = score, strike = strikes, maxStrikes = 3)
     }
 
-    override suspend fun showRewardedAd(): AdResult {
+    override suspend fun showRewardedAd(onShowing: () -> Unit): AdResult {
         delay(DemoSettings.AD_MS)
         return when (DemoSettings.ad.value) {
             DemoSettings.AdScenario.REWARDED -> {

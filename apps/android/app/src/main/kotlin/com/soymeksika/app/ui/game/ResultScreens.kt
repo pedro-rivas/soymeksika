@@ -1,13 +1,8 @@
 package com.soymeksika.app.ui.game
 
-import kotlinx.coroutines.launch
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.BorderStroke
@@ -82,113 +77,99 @@ internal fun TimeUpScreen(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalSoyColors.current
-    ResultLayout(
-        modifier = modifier,
-        content = {
-            TimeUpScore(outcome.score, celebrate = outcome.isNewRecord)
-            StatsRow(stats)
-            if (outcome.isNewRecord) RecordChip(outcome.previousBest)
-            // Every round adds to the event total, which is what the ranking uses.
-            Text(
-                stringResource(
-                    R.string.timeup_total,
-                    outcome.score,
-                    java.text.NumberFormat.getIntegerInstance(java.util.Locale.forLanguageTag("es-MX")).format(outcome.total),
-                ),
-                style = MaterialTheme.typography.titleSmall,
-                color = colors.gold,
-            )
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(top = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                StatBox(stringResource(R.string.timeup_rank_label), Modifier.weight(1f)) {
-                    Text(stringResource(R.string.timeup_rank, outcome.rank), style = TileNumber, color = colors.text, modifier = Modifier.alignByBaseline())
-                    RankChange(outcome.rankChange, Modifier.alignByBaseline())
-                }
-                val toNext = outcome.pointsToNextRank
-                if (toNext != null && outcome.rank > 1) {
-                    StatBox(stringResource(R.string.timeup_next_rank_label, outcome.rank - 1), Modifier.weight(1f)) {
-                        Text(stringResource(R.string.timeup_next_rank_points, toNext), style = TileNumber, color = colors.text)
+    Box(modifier) {
+        ResultLayout(
+            content = {
+                TimeUpScore(outcome.score)
+                StatsRow(stats)
+                if (outcome.isNewRecord) RecordChip(outcome.previousBest)
+                // Every round adds to the event total, which is what the ranking uses.
+                Text(
+                    stringResource(
+                        R.string.timeup_total,
+                        outcome.score,
+                        java.text.NumberFormat.getIntegerInstance(java.util.Locale.forLanguageTag("es-MX")).format(outcome.total),
+                    ),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = colors.gold,
+                )
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    StatBox(stringResource(R.string.timeup_rank_label), Modifier.weight(1f)) {
+                        Text(stringResource(R.string.timeup_rank, outcome.rank), style = TileNumber, color = colors.text, modifier = Modifier.alignByBaseline())
+                        RankChange(outcome.rankChange, Modifier.alignByBaseline())
+                    }
+                    val toNext = outcome.pointsToNextRank
+                    if (toNext != null && outcome.rank > 1) {
+                        StatBox(stringResource(R.string.timeup_next_rank_label, outcome.rank - 1), Modifier.weight(1f)) {
+                            Text(stringResource(R.string.timeup_next_rank_points, toNext), style = TileNumber, color = colors.text)
+                        }
                     }
                 }
-            }
-            if (outcome.verifying) {
-                NoteRow(GameIcons.Clock, stringResource(R.string.timeup_verifying))
-            }
-        },
-        actions = {
-            SoyButton(
-                stringResource(R.string.timeup_watch_ad),
-                onClick = onWatchAd,
-                style = SoyButtonStyle.Primary,
-                leadingIcon = { Icon(GameIcons.Video, contentDescription = null, modifier = Modifier.size(20.dp)) },
-            )
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedAction(stringResource(R.string.timeup_ranking), onOpenLeaderboard, Modifier.weight(1f))
-                OutlinedAction(stringResource(R.string.timeup_share), onShare, Modifier.weight(1f))
-            }
-            SoyTextButton(stringResource(R.string.timeup_home), onClick = onExit)
-        },
-    )
+                if (outcome.verifying) {
+                    NoteRow(GameIcons.Clock, stringResource(R.string.timeup_verifying))
+                }
+            },
+            actions = {
+                SoyButton(
+                    stringResource(R.string.timeup_watch_ad),
+                    onClick = onWatchAd,
+                    style = SoyButtonStyle.Primary,
+                    leadingIcon = { Icon(GameIcons.Video, contentDescription = null, modifier = Modifier.size(20.dp)) },
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedAction(stringResource(R.string.timeup_ranking), onOpenLeaderboard, Modifier.weight(1f))
+                    OutlinedAction(stringResource(R.string.timeup_share), onShare, Modifier.weight(1f))
+                }
+                SoyTextButton(stringResource(R.string.timeup_home), onClick = onExit)
+            },
+        )
+        ConfettiBurst(confettiPieces(outcome.score, outcome.isNewRecord), startDelayMs = CONFETTI_DELAY_MS)
+    }
 }
 
 /** Time up in practice mode: no ranking, play again for free. */
 @Composable
 internal fun PracticeTimeUpScreen(score: Int, stats: RoundStats, onPlayAgain: () -> Unit, onExit: () -> Unit, modifier: Modifier = Modifier) {
     val colors = LocalSoyColors.current
-    ResultLayout(
-        modifier = modifier,
-        content = {
-            Text(
-                stringResource(R.string.game_header_practice),
-                style = MaterialTheme.typography.labelMedium,
-                color = colors.textSoft,
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .background(colors.surface, CircleShape)
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-            )
-            TimeUpScore(score)
-            StatsRow(stats)
-        },
-        actions = {
-            SoyButton(stringResource(R.string.timeup_practice_again), onClick = onPlayAgain)
-            SoyTextButton(stringResource(R.string.timeup_home), onClick = onExit)
-        },
-    )
+    Box(modifier) {
+        ResultLayout(
+            content = {
+                Text(
+                    stringResource(R.string.game_header_practice),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.textSoft,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .background(colors.surface, CircleShape)
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+                TimeUpScore(score)
+                StatsRow(stats)
+            },
+            actions = {
+                SoyButton(stringResource(R.string.timeup_practice_again), onClick = onPlayAgain)
+                SoyTextButton(stringResource(R.string.timeup_home), onClick = onExit)
+            },
+        )
+        ConfettiBurst(confettiPieces(score, newRecord = false), startDelayMs = CONFETTI_DELAY_MS)
+    }
 }
 
-/** The score counts up over about a second; confetti only for a new personal best. */
+/** The score counts up over about a second; the confetti lands as it finishes. */
 @Composable
-private fun TimeUpScore(score: Int, celebrate: Boolean = false) {
+private fun TimeUpScore(score: Int) {
     val colors = LocalSoyColors.current
     val shown = remember(score) { Animatable(0f) }
-    val confetti = remember(score) { Animatable(0f) }
     LaunchedEffect(score) {
-        launch { shown.animateTo(score.toFloat(), tween(COUNT_UP_MS, easing = FastOutSlowInEasing)) }
-        if (celebrate) confetti.animateTo(1f, tween(CONFETTI_MS, easing = LinearEasing))
+        shown.animateTo(score.toFloat(), tween(COUNT_UP_MS, easing = FastOutSlowInEasing))
     }
-    val pieces = remember { listOf(colors.gold, colors.green, colors.rosaLight, colors.rosa) }
     Column(
-        Modifier
-            .semantics(mergeDescendants = true) {}
-            .drawBehind {
-                val p = confetti.value
-                if (!celebrate || p <= 0f || p >= 1f) return@drawBehind
-                // 24 pieces falling and fading across the score area.
-                for (i in 0 until 24) {
-                    val x = size.width * ((i * 37 % 100) / 100f)
-                    val y = -20.dp.toPx() + (size.height + 40.dp.toPx()) * p * (0.6f + (i % 5) * 0.1f)
-                    drawRect(
-                        pieces[i % pieces.size].copy(alpha = 1f - p),
-                        topLeft = Offset(x, y),
-                        size = Size(10.dp.toPx(), 4.dp.toPx()),
-                    )
-                }
-            },
+        Modifier.semantics(mergeDescendants = true) {},
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
@@ -213,8 +194,8 @@ private fun TimeUpScore(score: Int, celebrate: Boolean = false) {
 private fun StatsRow(stats: RoundStats) {
     val colors = LocalSoyColors.current
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        StatCell(stringResource(R.string.timeup_hits), stringResource(R.string.timeup_hits_value, stats.hits), colors.green, Modifier.weight(1f))
-        StatCell(stringResource(R.string.timeup_misses_label), stringResource(R.string.timeup_misses_value, stats.misses), colors.danger, Modifier.weight(1f))
+        StatCell(stringResource(R.string.timeup_hits), if (stats.hits == 0) "0" else stringResource(R.string.timeup_hits_value, stats.hits), colors.green, Modifier.weight(1f))
+        StatCell(stringResource(R.string.timeup_misses_label), if (stats.misses == 0) "0" else stringResource(R.string.timeup_misses_value, stats.misses), colors.danger, Modifier.weight(1f))
         StatCell(stringResource(R.string.timeup_best_streak), stringResource(R.string.timeup_streak_value, stats.bestStreak), colors.gold, Modifier.weight(1f))
     }
 }
@@ -538,4 +519,5 @@ private fun OfflinePreview() {
 }
 
 private const val COUNT_UP_MS = 1_000
-private const val CONFETTI_MS = 1_600
+/** The burst starts as the count-up lands. */
+private const val CONFETTI_DELAY_MS = 800L

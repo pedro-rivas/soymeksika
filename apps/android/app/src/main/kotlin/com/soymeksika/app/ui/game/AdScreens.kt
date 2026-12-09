@@ -1,8 +1,5 @@
 package com.soymeksika.app.ui.game
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,7 +7,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -24,11 +20,8 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -49,21 +42,17 @@ import com.soymeksika.app.ui.components.SoyTextButton
 import com.soymeksika.app.ui.theme.LocalSoyColors
 
 private val AdBackground = Color(0xFF0B0910)
-private val AdSpace = Color(0xFFE9E4F0)
-private val AdSpaceText = Color(0xFF5B4F6B)
 private val Translucent = Color.White.copy(alpha = 0.12f)
 
-// ------------------------------------------------------------------ 3e: ad playing
+// ------------------------------------------------------------------ 3e: loading the ad
 
 /**
- * 3e. The app only owns the top bar and the reward summary; the ad SDK draws the ad itself
- * over the placeholder.
+ * 3e. Shown while the AdMob ad loads; the SDK then plays it full screen over this screen and
+ * the player comes back here for a moment when it closes.
  */
 @Composable
-internal fun AdPlayingScreen(secondsLeft: Int, totalSeconds: Int, onClose: () -> Unit, modifier: Modifier = Modifier) {
+internal fun AdLoadingScreen(onClose: () -> Unit, modifier: Modifier = Modifier) {
     val colors = LocalSoyColors.current
-    val target = if (totalSeconds > 0) 1f - secondsLeft / totalSeconds.toFloat() else 0f
-    val progress by animateFloatAsState(target, tween(1_000, easing = LinearEasing), label = "ad")
     Column(
         modifier
             .fillMaxSize()
@@ -71,15 +60,7 @@ internal fun AdPlayingScreen(secondsLeft: Int, totalSeconds: Int, onClose: () ->
             .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                stringResource(R.string.ad_reward_in, secondsLeft),
-                style = MaterialTheme.typography.labelMedium,
-                color = colors.text,
-                modifier = Modifier
-                    .background(Translucent, CircleShape)
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-            )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             FilledIconButton(
                 onClick = onClose,
                 modifier = Modifier.size(48.dp),
@@ -93,23 +74,14 @@ internal fun AdPlayingScreen(secondsLeft: Int, totalSeconds: Int, onClose: () ->
             Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .background(AdSpace, RoundedCornerShape(20.dp)),
+                .background(FieldColor, RoundedCornerShape(20.dp)),
             contentAlignment = Alignment.Center,
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                CircularProgressIndicator(color = AdSpaceText)
-                Text(stringResource(R.string.ad_loading), style = MaterialTheme.typography.bodyMedium, color = AdSpaceText)
+                CircularProgressIndicator(color = colors.gold)
+                Text(stringResource(R.string.ad_loading), style = MaterialTheme.typography.bodyMedium, color = colors.textSoft)
             }
         }
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(6.dp)
-                .drawBehind {
-                    drawRect(Color.White.copy(alpha = 0.14f))
-                    drawRect(colors.gold, size = Size(size.width * progress, size.height))
-                },
-        )
         val prefix = stringResource(R.string.ad_reward_prefix)
         val value = stringResource(R.string.ad_reward_value)
         Row(
@@ -228,8 +200,8 @@ internal fun AdUnavailableScreen(
 
 @Preview(widthDp = 390, heightDp = 844)
 @Composable
-private fun AdPlayingPreview() {
-    SoyPreview { AdPlayingScreen(secondsLeft = 12, totalSeconds = 15, onClose = {}) }
+private fun AdLoadingPreview() {
+    SoyPreview { AdLoadingScreen(onClose = {}) }
 }
 
 @Preview(widthDp = 390, heightDp = 844)

@@ -23,6 +23,14 @@ rules_version = '2';
 //   - record: int, eventsPlayed: int, trophies: int, strikes: int, banned: bool
 // Contains the player's private settings, so only the owner can read it.
 //
+// Subcollection: users/{uid}/devices
+// Document ID: the phone's Firebase installation id (one doc per phone the player signs in on)
+// Fields written by the app:
+//   - token: string (required, 1-4096 chars) - FCM registration token for personal pushes
+//   - platform: string (required, "android" or "ios")
+//   - updatedAt: timestamp (required, == request.time on every write)
+// Owner only. The server reads them with the Admin SDK to message one player.
+//
 // Collection: nicknames
 // Document ID: nicknameLower (lower-cased nickname)
 // Fields:
@@ -127,6 +135,17 @@ service cloud.firestore {
         && data.updatedAt == request.time;
     }
 
+    function isValidDevice(data) {
+      return data.keys().hasOnly(['token', 'platform', 'updatedAt'])
+        && data.keys().hasAll(['token', 'platform', 'updatedAt'])
+        && data.token is string
+        && data.token.size() >= 1
+        && data.token.size() <= 4096
+        && data.platform in ['android', 'ios']
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
     function isValidNicknameReservation(data, nicknameLower) {
       return data.keys().hasOnly(['uid'])
         && data.keys().hasAll(['uid'])
@@ -163,6 +182,15 @@ service cloud.firestore {
       // Account deletion: the nickname reservation must be deleted in the same batch.
       allow delete: if isOwner(userId)
         && !existsAfter(nicknamePath(resource.data.nicknameLower));
+
+      // This player's phones and their push tokens. Saved on sign-in, removed on sign-out.
+      match /devices/{deviceId} {
+        allow read: if isOwner(userId);
+        allow create, update: if isOwner(userId)
+          && deviceId.size() <= 200
+          && isValidDevice(request.resource.data);
+        allow delete: if isOwner(userId);
+      }
     }
 
     // ===============================================================

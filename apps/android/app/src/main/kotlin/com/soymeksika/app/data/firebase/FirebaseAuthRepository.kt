@@ -1,5 +1,8 @@
 package com.soymeksika.app.data.firebase
 
+import com.soymeksika.app.push.PushTokens
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import android.app.Activity
 import android.content.Context
 import androidx.credentials.ClearCredentialStateRequest
@@ -93,6 +96,15 @@ class FirebaseAuthRepository(
     override val session: StateFlow<Session> = combine(user, profileVersion, backend.player, resolvingProfile) { u, _, _, resolving ->
         sessionFor(u, resolving)
     }.stateIn(scope, SharingStarted.Eagerly, sessionFor(auth.currentUser, resolving = false))
+
+    init {
+        // Save this phone's push token whenever a player is fully signed in (also on app start).
+        scope.launch {
+            session.map { if (it is Session.SignedIn) auth.currentUser?.uid else null }
+                .distinctUntilChanged()
+                .collect { uid -> if (uid != null) PushTokens.save(uid) }
+        }
+    }
 
     private fun sessionFor(u: FirebaseUser?, resolving: Boolean): Session {
         if (u == null) return Session.SignedOut
@@ -260,6 +272,7 @@ class FirebaseAuthRepository(
 
     override suspend fun signOut() {
         setEventsPush(false)
+        auth.currentUser?.uid?.let { PushTokens.remove(it) }
         auth.signOut()
         // Forget the chosen Google account so the picker shows again next time.
         runCatching { credentials.clearCredentialState(ClearCredentialStateRequest()) }
@@ -275,6 +288,7 @@ class FirebaseAuthRepository(
      */
     override suspend fun deleteAccount() {
         val u = auth.currentUser ?: return
+        PushTokens.remove(u.uid)
         profiles.load(u.uid)?.let { saved ->
             runCatching { remote.delete(u.uid, saved.nickname) }.onFailure(tracker::recordError)
         }
