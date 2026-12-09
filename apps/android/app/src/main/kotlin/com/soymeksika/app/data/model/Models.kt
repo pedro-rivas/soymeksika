@@ -1,0 +1,183 @@
+package com.soymeksika.app.data.model
+
+import kotlinx.serialization.Serializable
+import java.time.Instant
+
+/** The signed-in player as shown in the app. The phone number is never shown in full. */
+data class Player(
+    val id: String,
+    val nickname: String,
+    val phoneMasked: String,
+    val state: String?,
+    val record: Int,
+    val eventsPlayed: Int,
+    val trophies: Int,
+    val newBadges: Int,
+    val notificationsOn: Boolean,
+)
+
+sealed interface Session {
+    data object SignedOut : Session
+
+    /** Phone verified, nickname not chosen yet. */
+    data class NeedsProfile(val phone: String) : Session
+
+    data class SignedIn(val player: Player) : Session
+}
+
+enum class EventStatus { UPCOMING, LIVE, REVIEW, FINAL }
+
+data class GameEvent(
+    val id: String,
+    val name: String,
+    val rewardsSummary: String,
+    val startsAt: Instant,
+    val endsAt: Instant,
+    val status: EventStatus,
+    val players: Int,
+)
+
+/** Reward tier a final rank earns. Digital only: no prizes with monetary value. */
+enum class RewardTier { CROWN, SILVER, BRONZE, TOP10, PARTICIPANT }
+
+data class Standing(
+    val rank: Int,
+    val nickname: String,
+    val score: Int,
+    val isMe: Boolean = false,
+) {
+    val tier: RewardTier
+        get() = when (rank) {
+            1 -> RewardTier.CROWN
+            2 -> RewardTier.SILVER
+            3 -> RewardTier.BRONZE
+            in 4..10 -> RewardTier.TOP10
+            else -> RewardTier.PARTICIPANT
+        }
+}
+
+/** The player's numbers in one event. */
+data class MyEventStats(
+    val best: Int,
+    val rank: Int,
+    val roundsPlayed: Int,
+    /** Points needed to enter the top 10, or 0 when already in it. */
+    val pointsToTop10: Int,
+    /** Points needed to pass the player right above, or null when first. */
+    val pointsToNextRank: Int?,
+)
+
+data class Leaderboard(
+    val event: GameEvent,
+    val top: List<Standing>,
+    val me: Standing?,
+    val myStats: MyEventStats?,
+)
+
+sealed interface HomeState {
+    data class Live(
+        val event: GameEvent,
+        val myStats: MyEventStats,
+        val top3: List<Standing>,
+        val freeRoundsLeft: Int,
+    ) : HomeState
+
+    data class Upcoming(
+        val event: GameEvent,
+        val lastEvent: GameEvent?,
+        val lastEventRank: Int?,
+    ) : HomeState
+
+    data object Empty : HomeState
+}
+
+enum class BadgeKind { CROWN, SILVER, BRONZE, TOP10, PARTICIPANT, MILESTONE }
+
+data class Badge(
+    val id: String,
+    val name: String,
+    /** "Reto Navideño", "4 eventos", or how to earn it when locked. */
+    val detail: String,
+    val mark: String,
+    val kind: BadgeKind,
+    val earned: Boolean,
+    val isNew: Boolean = false,
+)
+
+data class Champion(
+    val nickname: String,
+    val eventName: String,
+    val monthLabel: String,
+    val score: Int,
+)
+
+data class FinalResults(
+    val event: GameEvent,
+    val podium: List<Standing>,
+    val me: Standing?,
+    val myRounds: Int,
+    /** Badge the player earned in this event, if any. */
+    val earnedBadgeId: String?,
+    val officialResultsDate: String,
+)
+
+/** What the server hands out when a round may start. */
+data class RoundTicket(
+    val roundId: String,
+    val seed: String,
+    val eventId: String?,
+    val eventName: String?,
+    val practice: Boolean,
+    val personalBest: Int,
+)
+
+sealed interface RoundOutcome {
+    data class Accepted(
+        val score: Int,
+        val previousBest: Int,
+        val rank: Int,
+        val rankChange: Int,
+        val pointsToNextRank: Int?,
+        val verifying: Boolean,
+    ) : RoundOutcome {
+        val isNewRecord: Boolean get() = score > previousBest
+    }
+
+    /** Anti-cheat rejected the round. [strike] of [maxStrikes]. */
+    data class Rejected(val score: Int, val strike: Int, val maxStrikes: Int) : RoundOutcome
+
+    /** No connection when the round ended: kept on the phone and sent later. */
+    data class PendingUpload(val score: Int) : RoundOutcome
+
+    data class Practice(val score: Int) : RoundOutcome
+}
+
+sealed interface AdResult {
+    data object Rewarded : AdResult
+
+    data object NoFill : AdResult
+
+    data object ClosedEarly : AdResult
+
+    data object DailyLimit : AdResult
+}
+
+sealed interface VerifyResult {
+    data object Ok : VerifyResult
+
+    data class WrongCode(val attemptsLeft: Int) : VerifyResult
+
+    data object TooManyAttempts : VerifyResult
+}
+
+/** Mexican states for the optional profile field. */
+@Serializable
+enum class MxState(val label: String) {
+    AGS("Aguascalientes"), BC("Baja California"), BCS("Baja California Sur"), CAM("Campeche"),
+    CHIS("Chiapas"), CHIH("Chihuahua"), CDMX("Ciudad de México"), COAH("Coahuila"), COL("Colima"),
+    DGO("Durango"), MEX("Estado de México"), GTO("Guanajuato"), GRO("Guerrero"), HGO("Hidalgo"),
+    JAL("Jalisco"), MICH("Michoacán"), MOR("Morelos"), NAY("Nayarit"), NL("Nuevo León"), OAX("Oaxaca"),
+    PUE("Puebla"), QRO("Querétaro"), QROO("Quintana Roo"), SLP("San Luis Potosí"), SIN("Sinaloa"),
+    SON("Sonora"), TAB("Tabasco"), TAMPS("Tamaulipas"), TLAX("Tlaxcala"), VER("Veracruz"),
+    YUC("Yucatán"), ZAC("Zacatecas"),
+}

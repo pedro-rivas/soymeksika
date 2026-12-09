@@ -1,0 +1,353 @@
+package com.soymeksika.app.data.mock
+
+import com.soymeksika.app.data.AuthRepository
+import com.soymeksika.app.data.EventRepository
+import com.soymeksika.app.data.GameRepository
+import com.soymeksika.app.data.RewardsRepository
+import com.soymeksika.app.data.model.AdResult
+import com.soymeksika.app.data.model.Badge
+import com.soymeksika.app.data.model.BadgeKind
+import com.soymeksika.app.data.model.Champion
+import com.soymeksika.app.data.model.EventStatus
+import com.soymeksika.app.data.model.FinalResults
+import com.soymeksika.app.data.model.GameEvent
+import com.soymeksika.app.data.model.HomeState
+import com.soymeksika.app.data.model.Leaderboard
+import com.soymeksika.app.data.model.MxState
+import com.soymeksika.app.data.model.MyEventStats
+import com.soymeksika.app.data.model.Player
+import com.soymeksika.app.data.model.RewardTier
+import com.soymeksika.app.data.model.RoundOutcome
+import com.soymeksika.app.data.model.RoundTicket
+import com.soymeksika.app.data.model.Session
+import com.soymeksika.app.data.model.Standing
+import com.soymeksika.app.data.model.VerifyResult
+import com.soymeksika.game.GameRules
+import com.soymeksika.game.Tap
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.update
+import java.time.Duration
+import java.time.Instant
+import java.util.UUID
+
+/**
+ * In-memory stand-in for Clerk and the Next.js API. One instance backs all four repositories
+ * so a round you play really moves you up the mock leaderboard.
+ */
+class MockBackend : AuthRepository, EventRepository, GameRepository, RewardsRepository {
+
+    private val now: Instant = Instant.now()
+
+    val liveEvent = GameEvent(
+        id = "reto-navideno",
+        name = "Reto Navideño",
+        rewardsSummary = "Corona para el #1 · trofeos top 3 · insignia top 10",
+        startsAt = now.minus(Duration.ofDays(5)),
+        endsAt = now.plus(Duration.ofDays(2).plusHours(4).plusMinutes(13)),
+        status = EventStatus.LIVE,
+        players = 1284,
+    )
+
+    private val upcomingEvent = GameEvent(
+        id = "copa-de-reyes",
+        name = "Copa de Reyes",
+        rewardsSummary = "Trofeos para el top 3 · insignia top 10",
+        startsAt = now.plus(Duration.ofDays(3).plusHours(11).plusMinutes(42).plusSeconds(8)),
+        endsAt = now.plus(Duration.ofDays(10)),
+        status = EventStatus.UPCOMING,
+        players = 0,
+    )
+
+    private val pastEvents = listOf(
+        liveEvent.copy(
+            id = "copa-de-muertos",
+            name = "Copa de Muertos",
+            startsAt = now.minus(Duration.ofDays(40)),
+            endsAt = now.minus(Duration.ofDays(33)),
+            status = EventStatus.FINAL,
+            players = 977,
+        ),
+        liveEvent.copy(
+            id = "copa-patria",
+            name = "Copa Patria",
+            startsAt = now.minus(Duration.ofDays(90)),
+            endsAt = now.minus(Duration.ofDays(83)),
+            status = EventStatus.FINAL,
+            players = 812,
+        ),
+    )
+
+    /** Everyone except the player, best score first. 41 of them are above 87 (rank #42). */
+    private val others: List<Pair<String, Int>> = buildList {
+        val named = listOf(
+            "dedos_de_oro" to 142, "la_guera_mx" to 138, "chilango_tap" to 131, "norteño_rapido" to 127,
+            "tapatia_99" to 124, "reina_del_tap" to 121, "pulgar_veloz" to 115, "el_compa_tap" to 110,
+            "yucateco_flash" to 107, "dedito_loco" to 105,
+        )
+        addAll(named)
+        val handles = listOf(
+            "tacos_al_tap", "rayo_regio", "mole_power", "la_jefa_tap", "toquecito", "chido_one", "pinche_rapido",
+            "gordita_tap", "nopal_ninja", "elote_express", "michi_tap", "cumbia_fingers", "lucha_libre_x",
+            "sopes_y_taps", "jarocho_99", "poblano_pro", "tamal_turbo", "guacamaya", "charro_tap", "aguas_frescas",
+            "picosito", "chamoy_king", "bajio_boy", "sierra_tap", "maizena", "neza_flash", "cancun_toques",
+            "oaxaca_ox", "zacatecas_z", "tijuana_tj", "colima_cool",
+        )
+        handles.forEachIndexed { i, name -> add(name to (104 - i / 2)) }
+        for (i in 1..20) add("jugador_${300 + i * 7}" to (86 - i))
+    }
+
+    private val takenNicknames = others.map { it.first.lowercase() }.toSet() + setOf("admin", "soymeksika")
+
+    // ---------------------------------------------------------------- auth
+
+    private val _session = MutableStateFlow<Session>(Session.SignedOut)
+    override val session: StateFlow<Session> = _session.asStateFlow()
+
+    private var pendingPhone = ""
+    private var attemptsLeft = 3
+
+    private val me = MutableStateFlow(
+        Player(
+            id = "me",
+            nickname = "taquero_veloz",
+            phoneMasked = "+52 •• •••• 5678",
+            state = MxState.JAL.label,
+            record = 87,
+            eventsPlayed = 4,
+            trophies = 3,
+            newBadges = 1,
+            notificationsOn = true,
+        ),
+    )
+    private var myRounds = 22
+
+    override suspend fun sendCode(phone: String): Result<Unit> {
+        latency()
+        if (phone.length != 10 || phone.any { !it.isDigit() }) {
+            return Result.failure(IllegalArgumentException("El número debe tener 10 dígitos."))
+        }
+        pendingPhone = phone
+        attemptsLeft = 3
+        return Result.success(Unit)
+    }
+
+    override suspend fun verifyCode(code: String): VerifyResult {
+        latency()
+        if (attemptsLeft <= 0) return VerifyResult.TooManyAttempts
+        if (code == "000000") {
+            attemptsLeft--
+            return if (attemptsLeft <= 0) VerifyResult.TooManyAttempts else VerifyResult.WrongCode(attemptsLeft)
+        }
+        val masked = "+52 •• •••• " + pendingPhone.takeLast(4).ifEmpty { "5678" }
+        me.update { it.copy(phoneMasked = masked) }
+        _session.value = Session.NeedsProfile(pendingPhone)
+        return VerifyResult.Ok
+    }
+
+    override suspend fun isNicknameAvailable(nickname: String): Boolean {
+        delay(250)
+        return nickname.lowercase() !in takenNicknames
+    }
+
+    override suspend fun completeProfile(nickname: String, state: MxState?, notifications: Boolean): Result<Unit> {
+        latency()
+        if (!isNicknameAvailable(nickname)) return Result.failure(IllegalStateException("Ese apodo ya está ocupado."))
+        me.update { it.copy(nickname = nickname, state = state?.label, notificationsOn = notifications) }
+        _session.value = Session.SignedIn(me.value)
+        return Result.success(Unit)
+    }
+
+    override suspend fun setNotifications(enabled: Boolean) {
+        me.update { it.copy(notificationsOn = enabled) }
+        publishPlayer()
+    }
+
+    override suspend fun signOut() {
+        latency()
+        _session.value = Session.SignedOut
+    }
+
+    override suspend fun deleteAccount() {
+        latency()
+        _session.value = Session.SignedOut
+    }
+
+    private fun publishPlayer() {
+        if (_session.value is Session.SignedIn) _session.value = Session.SignedIn(me.value)
+    }
+
+    // ---------------------------------------------------------------- events
+
+    private fun standings(): List<Standing> {
+        val all = (others + (me.value.nickname to me.value.record)).sortedByDescending { it.second }
+        return all.mapIndexed { i, (name, score) ->
+            Standing(rank = i + 1, nickname = name, score = score, isMe = name == me.value.nickname)
+        }
+    }
+
+    private fun myStats(): MyEventStats {
+        val all = standings()
+        val mine = all.first { it.isMe }
+        val tenth = all.filterNot { it.isMe }.getOrNull(9)?.score ?: 0
+        val above = all.getOrNull(mine.rank - 2)
+        return MyEventStats(
+            best = mine.score,
+            rank = mine.rank,
+            roundsPlayed = myRounds,
+            pointsToTop10 = if (mine.rank <= 10) 0 else tenth - mine.score + 1,
+            pointsToNextRank = above?.let { it.score - mine.score + 1 },
+        )
+    }
+
+    override fun home(): Flow<HomeState> = combine(DemoSettings.home, me) { scenario, _ ->
+        when (scenario) {
+            DemoSettings.HomeScenario.LIVE -> HomeState.Live(
+                event = liveEvent,
+                myStats = myStats(),
+                top3 = standings().take(3),
+                freeRoundsLeft = 1,
+            )
+            DemoSettings.HomeScenario.UPCOMING -> HomeState.Upcoming(
+                event = upcomingEvent,
+                lastEvent = liveEvent.copy(status = EventStatus.FINAL),
+                lastEventRank = myStats().rank,
+            )
+            DemoSettings.HomeScenario.EMPTY -> HomeState.Empty
+        }
+    }.onStart { latency() }
+
+    override suspend fun event(eventId: String): GameEvent {
+        latency()
+        return (listOf(liveEvent, upcomingEvent) + pastEvents).firstOrNull { it.id == eventId } ?: liveEvent
+    }
+
+    override fun leaderboard(eventId: String): Flow<Leaderboard> = me.map {
+        val all = standings()
+        Leaderboard(
+            event = liveEvent,
+            top = all.take(50),
+            me = all.firstOrNull { s -> s.isMe },
+            myStats = myStats(),
+        )
+    }.onStart { latency() }
+
+    override suspend fun pastEvents(): List<GameEvent> {
+        latency()
+        return pastEvents
+    }
+
+    override suspend fun finalResults(eventId: String): FinalResults {
+        latency()
+        val all = standings()
+        val mine = all.first { it.isMe }
+        return FinalResults(
+            event = liveEvent.copy(status = EventStatus.REVIEW),
+            podium = all.take(3),
+            me = mine,
+            myRounds = myRounds,
+            earnedBadgeId = when (mine.tier) {
+                RewardTier.CROWN -> "crown-navidad"
+                RewardTier.SILVER -> "silver-navidad"
+                RewardTier.BRONZE -> "bronze-navidad"
+                RewardTier.TOP10 -> "top10-navidad"
+                RewardTier.PARTICIPANT -> "participant"
+            },
+            officialResultsDate = "24 dic",
+        )
+    }
+
+    // ---------------------------------------------------------------- rewards
+
+    private val badges = MutableStateFlow(
+        listOf(
+            Badge("top10-navidad", "Top 10", "Reto Navideño", "10", BadgeKind.TOP10, earned = true, isNew = true),
+            Badge("bronze-patria", "Bronce", "Copa Patria", "3", BadgeKind.BRONZE, earned = true),
+            Badge("participant", "Participante", "4 eventos", "x4", BadgeKind.PARTICIPANT, earned = true),
+            Badge("crown", "Corona", "Gana un evento", "1", BadgeKind.CROWN, earned = false),
+            Badge("silver", "Plata", "Queda 2º", "2", BadgeKind.SILVER, earned = false),
+            Badge("150", "150+", "Llega a 150 pts", "150", BadgeKind.MILESTONE, earned = false),
+        ),
+    )
+
+    override fun badges(): Flow<List<Badge>> = badges.onStart { latency() }
+
+    override suspend fun badge(badgeId: String): Badge {
+        latency()
+        return badges.value.firstOrNull { it.id == badgeId } ?: badges.value.first()
+    }
+
+    override suspend fun hallOfFame(): List<Champion> {
+        latency()
+        return listOf(
+            Champion("dedos_de_oro", "Reto Navideño", "dic 2026", 142),
+            Champion("la_guera_mx", "Copa de Muertos", "nov 2026", 139),
+            Champion("norteño_rapido", "Copa Patria", "sep 2026", 133),
+        )
+    }
+
+    // ---------------------------------------------------------------- game
+
+    override suspend fun startRound(eventId: String?): Result<RoundTicket> {
+        latency()
+        return Result.success(
+            RoundTicket(
+                roundId = UUID.randomUUID().toString(),
+                seed = UUID.randomUUID().toString(),
+                eventId = eventId,
+                eventName = if (eventId != null) liveEvent.name else null,
+                practice = eventId == null,
+                personalBest = me.value.record,
+            ),
+        )
+    }
+
+    override suspend fun finishRound(ticket: RoundTicket, taps: List<Tap>): RoundOutcome {
+        latency()
+        // Exactly what the server does: replay the taps from the seed, never trust the phone's score.
+        val replay = GameRules.replayRound(ticket.seed, taps)
+        if (ticket.practice) return RoundOutcome.Practice(replay.hits)
+
+        when (DemoSettings.round.value) {
+            DemoSettings.RoundScenario.REJECTED -> return RoundOutcome.Rejected(score = maxOf(replay.hits, 214), strike = 1, maxStrikes = 3)
+            DemoSettings.RoundScenario.OFFLINE -> return RoundOutcome.PendingUpload(replay.hits)
+            DemoSettings.RoundScenario.ACCEPTED -> Unit
+        }
+        if (replay.flags.isNotEmpty()) return RoundOutcome.Rejected(replay.hits, strike = 1, maxStrikes = 3)
+
+        val before = myStats()
+        val previousBest = me.value.record
+        myRounds++
+        if (replay.score > previousBest) {
+            me.update { it.copy(record = replay.score) }
+            publishPlayer()
+        }
+        val after = myStats()
+        return RoundOutcome.Accepted(
+            score = replay.score,
+            previousBest = previousBest,
+            rank = after.rank,
+            rankChange = before.rank - after.rank,
+            pointsToNextRank = after.pointsToNextRank,
+            verifying = true,
+        )
+    }
+
+    override suspend fun showRewardedAd(): AdResult {
+        delay(1_500)
+        return when (DemoSettings.ad.value) {
+            DemoSettings.AdScenario.REWARDED -> AdResult.Rewarded
+            DemoSettings.AdScenario.NO_FILL -> AdResult.NoFill
+            DemoSettings.AdScenario.CLOSED_EARLY -> AdResult.ClosedEarly
+            DemoSettings.AdScenario.DAILY_LIMIT -> AdResult.DailyLimit
+        }
+    }
+
+    private suspend fun latency() = delay(DemoSettings.latencyMs)
+}

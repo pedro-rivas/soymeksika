@@ -1,9 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">SoyMeksika</string>
-    <string name="welcome_title">¡Tápale!</string>
-    <string name="welcome_body">60 segundos. Cada toque al botón es 1 punto. El botón se mueve y se hace más chico.</string>
-    <string name="welcome_cta">Jugar</string>
+    <!-- Shared. Screen-specific strings live in strings_<feature>.xml. -->
+    <string name="tab_home">Inicio</string>
+    <string name="tab_ranking">Ranking</string>
+    <string name="tab_profile">Perfil</string>
+    <string name="cd_back">Regresar</string>
+    <string name="cd_close">Cerrar</string>
+    <string name="action_retry">Reintentar</string>
+    <string name="error_generic">Algo salió mal. Revisa tu conexión e intenta de nuevo.</string>
     <string name="game_tap">¡Tápale!</string>
     <string name="game_points">pts</string>
     <string name="game_seconds">%1$d s</string>
