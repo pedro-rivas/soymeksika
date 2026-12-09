@@ -13,18 +13,29 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.installations.FirebaseInstallations
 import com.google.firebase.messaging.FirebaseMessaging
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import com.soymeksika.app.MainActivity
+import com.soymeksika.app.BuildConfig
 import com.soymeksika.app.R
+import com.soymeksika.app.data.firebase.FirestoreProfiles
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 
 /**
  * Push notifications with Firebase Cloud Messaging.
  *
  * Event announcements ("empezó el evento", "salió el ranking") go to the [EVENTS_TOPIC] topic,
- * so they need no list of device tokens. Personal messages ("te sacaron del top 10") will need
- * the token saved on the server (see [SoyMessagingService.onNewToken]).
+ * so they need no list of device tokens. Personal messages ("te sacaron del top 10") use the
+ * token saved under the player by [PushTokens].
  */
 object Push {
     private const val TAG = "SoyPush"
@@ -50,6 +61,47 @@ object Push {
 }
 
 /**
+ * This phone's FCM token, saved at users/{uid}/devices/{installationId} (see /firestore.rules) so
+ * the server can message one player on every phone they use. Saved on sign-in and whenever FCM
+ * rotates it; removed on sign-out and account deletion.
+ */
+object PushTokens {
+    private const val TAG = "SoyPush"
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private fun devices(uid: String) =
+        FirebaseFirestore.getInstance(FirestoreProfiles.DATABASE).collection("users").document(uid).collection("devices")
+
+    suspend fun save(uid: String) {
+        runCatching {
+            val token = FirebaseMessaging.getInstance().token.await()
+            val device = FirebaseInstallations.getInstance().id.await()
+            devices(uid).document(device)
+                .set(mapOf("token" to token, "platform" to "android", "updatedAt" to FieldValue.serverTimestamp()))
+                .await()
+            Log.d(TAG, "push token saved for this device")
+            // Debug builds only: lets a developer send a test push to this phone.
+            if (BuildConfig.DEBUG) Log.d(TAG, "FCM token: $token")
+        }.onFailure { Log.w(TAG, "could not save the push token", it) }
+    }
+
+    fun logToken() {
+        FirebaseMessaging.getInstance().token.addOnSuccessListener { Log.d(TAG, "FCM token: $it") }
+    }
+
+    fun saveLater(uid: String) {
+        scope.launch { save(uid) }
+    }
+
+    suspend fun remove(uid: String) {
+        runCatching {
+            val device = FirebaseInstallations.getInstance().id.await()
+            devices(uid).document(device).delete().await()
+        }.onFailure { Log.w(TAG, "could not remove the push token", it) }
+    }
+}
+
+/**
  * Shows messages that arrive while the app is in the foreground (in the background, FCM shows
  * notification messages itself using the default channel and icon from the manifest).
  */
@@ -59,8 +111,8 @@ class SoyMessagingService : FirebaseMessagingService() {
 
     /** The device's FCM registration changed (onNewToken is deprecated in favor of this). */
     override fun onRegistered(registrationId: String) {
-        // TODO(backend): save the registration under the signed-in user in Firestore for personal pushes.
         Log.d(TAG, "FCM registration updated")
+        FirebaseAuth.getInstance().currentUser?.uid?.let(PushTokens::saveLater)
     }
 
     override fun onMessageReceived(message: RemoteMessage) {

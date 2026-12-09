@@ -12,7 +12,7 @@ export const DATABASE_ID = "soymeksika";
  * secret environment variable. Locally it falls back to the emulators (FIRESTORE_EMULATOR_HOST /
  * FIREBASE_AUTH_EMULATOR_HOST) or to Application Default Credentials.
  */
-function adminApp(): App {
+export function adminApp(): App {
   const existing = getApps()[0];
   if (existing) return existing;
 

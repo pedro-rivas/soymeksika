@@ -4,6 +4,8 @@ import android.app.Activity
 import android.app.Application
 import android.content.Context
 import android.os.Bundle
+import com.soymeksika.app.ads.AdMobGameRepository
+import com.soymeksika.app.ads.RewardedAds
 import com.soymeksika.app.analytics.FirebaseTracker
 import com.soymeksika.app.analytics.NoopTracker
 import com.soymeksika.app.analytics.Tracker
@@ -18,6 +20,7 @@ import com.soymeksika.app.data.firebase.FirebaseAuthRepository
 import com.soymeksika.app.data.firebase.ApiGameRepository
 import com.soymeksika.app.data.mock.MockBackend
 import com.soymeksika.app.push.Push
+import com.soymeksika.app.push.PushTokens
 
 /**
  * Manual dependency container. With app/google-services.json (BuildConfig.FIREBASE_ENABLED) the
@@ -43,7 +46,14 @@ class AppContainer(context: Context, currentActivity: CurrentActivity) {
     /** Game sounds and music (generated on first use). */
     val sound: SoundFx by lazy { SoundFx(context) }
 
-    val game: GameRepository = if (BuildConfig.FIREBASE_ENABLED) ApiGameRepository(backend, tracker) else backend
+    /** AdMob rewarded ads (Google's test ads in debug builds). */
+    val ads = RewardedAds(context, currentActivity, BuildConfig.ADMOB_REWARDED_ID)
+
+    val game: GameRepository = AdMobGameRepository(
+        inner = if (BuildConfig.FIREBASE_ENABLED) ApiGameRepository(backend, tracker) else backend,
+        ads = ads,
+        grantRound = backend::grantAdCredit,
+    )
 }
 
 class SoyMeksikaApp : Application() {
@@ -53,7 +63,13 @@ class SoyMeksikaApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        if (BuildConfig.FIREBASE_ENABLED) Push.createChannels(this)
+        if (BuildConfig.FIREBASE_ENABLED) {
+            Push.createChannels(this)
+            // Debug builds only: print this phone's FCM token so a developer can send it a test push.
+            if (BuildConfig.DEBUG) PushTokens.logToken()
+        }
+        // Render and load the game sounds now, so they are ready before the first round.
+        container.sound
         registerActivityLifecycleCallbacks(
             object : ActivityLifecycleCallbacks {
                 override fun onActivityResumed(activity: Activity) = currentActivity.set(activity)

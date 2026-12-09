@@ -86,6 +86,8 @@ interface GameRepository {
     /**
      * Shows an AdMob rewarded ad. On [AdResult.Rewarded] the server has granted one round (SSV).
      * Every round is free and there is no limit on how many ads a player may watch.
+     * [onShowing] runs just before a real ad goes full screen: from then on the player can no
+     * longer cancel from the app, only from the ad itself.
      */
-    suspend fun showRewardedAd(): AdResult
+    suspend fun showRewardedAd(onShowing: () -> Unit = {}): AdResult
 }

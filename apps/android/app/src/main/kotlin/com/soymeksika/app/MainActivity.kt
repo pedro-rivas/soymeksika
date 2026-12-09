@@ -17,6 +17,8 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
         super.onCreate(savedInstanceState)
+        // Consent (only where required), then the ads SDK and the first rewarded ad, in the background.
+        appContainer.ads.start(this)
         setContent {
             SoyMeksikaTheme {
                 AppNavigation()

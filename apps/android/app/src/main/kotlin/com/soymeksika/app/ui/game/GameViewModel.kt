@@ -13,7 +13,6 @@ import com.soymeksika.app.analytics.NoopTracker
 import com.soymeksika.app.analytics.Tracker
 import com.soymeksika.app.data.GameRepository
 import com.soymeksika.app.data.NoPlaysLeftException
-import com.soymeksika.app.data.mock.DemoSettings
 import com.soymeksika.app.data.model.AdResult
 import com.soymeksika.app.data.model.RoundOutcome
 import com.soymeksika.app.data.model.RoundTicket
@@ -67,8 +66,8 @@ sealed interface GameUiState {
         val stats: RoundStats = RoundStats(),
     ) : GameUiState
 
-    /** 3e. The real ad SDK draws the ad; the app only shows the reward countdown. */
-    data class AdPlaying(val secondsLeft: Int, val totalSeconds: Int) : GameUiState
+    /** 3e. Loading the AdMob ad; the SDK then plays it full screen over this. */
+    data object AdLoading : GameUiState
 
     /** 3f. [secondsLeft] counts down to the next attempt (NoFill). */
     data class AdUnavailable(val reason: AdResult, val secondsLeft: Long) : GameUiState
@@ -301,33 +300,32 @@ class GameViewModel(
         submit()
     }
 
+    /** True from the moment the real ad goes full screen until it closes. */
+    private var adShowing = false
+
     /** "Ver anuncio y jugar otra vez", and "Reintentar" when no ad was available. */
     fun watchAd() {
         timerJob?.cancel()
         adJob?.cancel()
-        _state.value = GameUiState.AdPlaying(AD_SECONDS, AD_SECONDS)
+        _state.value = GameUiState.AdLoading
+        adShowing = false
         adJob = viewModelScope.launch {
-            val ticker = launch {
-                for (left in AD_SECONDS - 1 downTo 0) {
-                    delay(1_000)
-                    _state.update { if (it is GameUiState.AdPlaying) it.copy(secondsLeft = left) else it }
-                }
-            }
             val result = try {
-                game.showRewardedAd()
+                game.showRewardedAd(onShowing = { adShowing = true })
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
                 AdResult.NoFill
             }
-            ticker.cancel()
             onAdResult(result)
         }
     }
 
-    /** The close button on the ad (or Back): no reward. */
+    /** The close button while the ad loads (or Back): no reward. */
     fun closeAd() {
-        if (_state.value !is GameUiState.AdPlaying) return
+        // Once the ad is on screen only the ad can close it; cancelling here would drop a reward
+        // the player is about to earn (and a Back during the hand-off can stall the activity switch).
+        if (_state.value !is GameUiState.AdLoading || adShowing) return
         adJob?.cancel()
         onAdResult(AdResult.ClosedEarly)
     }
@@ -425,7 +423,6 @@ class GameViewModel(
 
     private companion object {
         const val TICK_MS = 50L
-        val AD_SECONDS = (DemoSettings.AD_MS / 1000).toInt()
         const val VERIFY_MS = 3_000L
         const val NO_FILL_RETRY_SECONDS = 30L
         const val AUTO_RETRY_MS = 15_000L

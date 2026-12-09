@@ -40,7 +40,7 @@ fun GameRoute(eventId: String?, onExit: () -> Unit, onOpenLeaderboard: (eventId:
         when (state) {
             is GameUiState.Ready, is GameUiState.Playing -> viewModel.showExitDialog()
             is GameUiState.Submitting -> Unit // the result is on its way; don't drop it
-            is GameUiState.AdPlaying -> viewModel.closeAd()
+            GameUiState.AdLoading -> viewModel.closeAd()
             else -> onExit()
         }
     }
@@ -104,7 +104,7 @@ fun GameRoute(eventId: String?, onExit: () -> Unit, onOpenLeaderboard: (eventId:
             )
             is RoundOutcome.PendingUpload -> OfflineScreen(outcome.score, s.retrying, onRetry = viewModel::retryUpload)
         }
-        is GameUiState.AdPlaying -> AdPlayingScreen(s.secondsLeft, s.totalSeconds, onClose = viewModel::closeAd)
+        GameUiState.AdLoading -> AdLoadingScreen(onClose = viewModel::closeAd)
         is GameUiState.AdUnavailable -> AdUnavailableScreen(s.reason, s.secondsLeft, onRetry = viewModel::watchAd, onExit = onExit)
     }
 

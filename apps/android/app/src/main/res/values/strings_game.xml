@@ -8,7 +8,6 @@
     <string name="game_get_ready">PREPÁRATE</string>
     <string name="game_go">¡Ya!</string>
     <string name="game_ready_hint">Toca el botón rosa todas las veces que puedas. Fuera del círculo resta 1 punto. Después de 10 s empieza a moverse.</string>
-    <string name="game_server_note">La partida empieza cuando el servidor confirma tu turno. No cierres la app durante la partida.</string>
     <string name="game_start_error">No pudimos iniciar la partida. Revisa tu conexión e intenta de nuevo.</string>
 
     <!-- Round: playing (3b, 3c) -->
@@ -69,7 +68,6 @@
     </plurals>
 
     <!-- Rewarded ad playing (3e) -->
-    <string name="ad_reward_in">Recompensa en %1$d s</string>
     <string name="cd_ad_close">Cerrar anuncio sin recompensa</string>
     <string name="ad_loading">Cargando anuncio…</string>
     <string name="ad_reward_prefix">Al terminar:</string>

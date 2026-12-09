@@ -39,6 +39,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Path
@@ -79,7 +80,7 @@ internal val FieldColor = Color(0xFF1A1524)
 
 private const val FIELD_ASPECT = (GameRules.FIELD_W / GameRules.FIELD_H).toFloat()
 private const val DANGER_MS = 10_000.0
-private const val NUMBER_MS = 600L
+private const val NUMBER_MS = 850L
 private const val RIPPLE_MS = 450L
 private const val SQUASH_MS = 120L
 private const val SHAKE_MS = 100L
@@ -142,16 +143,6 @@ internal fun ReadyScreen(header: RoundHeader?, practice: Boolean, count: Int?, m
                 modifier = Modifier.widthIn(max = 290.dp),
             )
         }
-        Text(
-            stringResource(R.string.game_server_note),
-            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
-            color = colors.muted,
-            textAlign = TextAlign.Center,
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(colors.surface, RoundedCornerShape(14.dp))
-                .padding(14.dp),
-        )
     }
 }
 
@@ -415,19 +406,26 @@ private fun PlayField(
                         fontSize = (fullRadius * 2 * LABEL_RATIO).toSp(),
                     ),
                 )
-                val numberStyle = TextStyle(fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 22.sp)
+                // Big, with a dark drop shadow so they read on the pink button and the dark field.
+                val numberStyle = TextStyle(
+                    fontFamily = Display,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 32.sp,
+                    shadow = Shadow(Color.Black.copy(alpha = 0.7f), Offset(0f, 2.dp.toPx()), blurRadius = 6.dp.toPx()),
+                )
                 val plusText = measurer.measure(plusOne, numberStyle.copy(color = colors.gold))
-                val plusBigText = measurer.measure(plusOne, numberStyle.copy(color = colors.gold, fontSize = 28.sp))
+                val plusBigText = measurer.measure(plusOne, numberStyle.copy(color = colors.gold, fontSize = 40.sp))
                 val minusText = measurer.measure(minusOne, numberStyle.copy(color = colors.danger))
-                val rise = 40.dp.toPx()
-                val drop = 30.dp.toPx()
-                val lift = 18.dp.toPx()
+                val rise = 64.dp.toPx()
+                val drop = 40.dp.toPx()
+                val lift = 24.dp.toPx()
                 val rippleMax = 28.dp.toPx()
                 val rippleStroke = Stroke(3.dp.toPx())
                 val vignette = Stroke(6.dp.toPx())
                 val glow = colors.rosa.copy(alpha = 0.2f)
                 val streakGlow = colors.gold.copy(alpha = 0.16f)
-                val jitter = 10.dp.toPx()
+                val jitterX = 46.dp.toPx()
+                val jitterY = 32.dp.toPx()
 
                 onDrawBehind {
                     val now = clock.elapsedMs // per-frame state, read in draw only
@@ -504,8 +502,10 @@ private fun PlayField(
                         val y = fb.y[k].toFloat() * ppu
                         val p = age / NUMBER_MS.toFloat()
                         val hit = fb.hit[k]
-                        // Fixed per-slot sideways offset so quick numbers don't stack on each other.
-                        val dx = ((k % 3) - 1) * jitter
+                        // Fixed per-slot offset (3 columns x 2 rows) so quick numbers at one spot
+                        // never print on top of each other ("−1−1").
+                        val dx = ((k % 3) - 1) * jitterX
+                        val dy = ((k / 3) % 2) * jitterY
                         if (age < RIPPLE_MS) {
                             val rp = age / RIPPLE_MS.toFloat()
                             drawCircle(
@@ -516,24 +516,27 @@ private fun PlayField(
                             )
                         }
                         if (!showNumbers) continue
-                        // Fade out over the last 40%.
-                        val alpha = if (p < 0.6f) 1f else 1f - (p - 0.6f) / 0.4f
+                        // Pops in (0.6 → 1.2 → 1) and fades out over the last 35%.
+                        val alpha = if (p < 0.65f) 1f else 1f - (p - 0.65f) / 0.35f
+                        val pop = when {
+                            p < 0.1f -> 0.6f + 0.6f * (p / 0.1f)
+                            p < 0.2f -> 1.2f - 0.2f * ((p - 0.1f) / 0.1f)
+                            else -> 1f
+                        }
                         if (hit) {
                             val text = if (fb.streak[k] >= STREAK_BADGE_FROM) plusBigText else plusText
-                            drawText(
-                                text,
-                                topLeft = Offset(x + dx - text.size.width / 2f, y - lift - text.size.height - rise * p),
-                                alpha = alpha,
-                            )
+                            val topLeft = Offset(x + dx - text.size.width / 2f, y - dy - lift - text.size.height - rise * p)
+                            scale(pop, topLeft + Offset(text.size.width / 2f, text.size.height / 2f)) {
+                                drawText(text, topLeft = topLeft, alpha = alpha)
+                            }
                         } else {
                             // −1 starts above the finger (clear of the red ripple), wobbles, then drops
                             // past it: reads as a loss, never as a reward.
-                            val wobble = if (p < 0.3f) sin(p / 0.3f * 2 * PI.toFloat()) * 4.dp.toPx() else 0f
-                            drawText(
-                                minusText,
-                                topLeft = Offset(x + dx - minusText.size.width / 2f + wobble, y - lift - minusText.size.height + drop * p * p),
-                                alpha = alpha,
-                            )
+                            val wobble = if (p < 0.3f) sin(p / 0.3f * 2 * PI.toFloat()) * 5.dp.toPx() else 0f
+                            val topLeft = Offset(x + dx - minusText.size.width / 2f + wobble, y - dy - lift - minusText.size.height + drop * p * p)
+                            scale(pop, topLeft + Offset(minusText.size.width / 2f, minusText.size.height / 2f)) {
+                                drawText(minusText, topLeft = topLeft, alpha = alpha)
+                            }
                         }
                     }
                 }
