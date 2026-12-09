@@ -15,7 +15,7 @@
   <string name="ranking_tab_current_fallback">En vivo</string>
   <string name="ranking_tab_past">Eventos pasados</string>
   <string name="ranking_col_player">LUGAR · JUGADOR</string>
-  <string name="ranking_col_best">MEJOR PARTIDA</string>
+  <string name="ranking_col_best">PUNTOS</string>
   <string name="ranking_tag_crown">corona</string>
   <string name="ranking_tag_trophy">trofeo</string>
   <string name="ranking_tag_top10">top 10</string>
@@ -88,7 +88,7 @@
   </plurals>
   <string name="badge_explanation_generic">La insignia ya está en tu perfil.</string>
   <string name="badge_pill_rank">Lugar #%1$d de %2$s</string>
-  <string name="badge_pill_record">Récord: %1$d</string>
+  <string name="badge_pill_record">Total: %1$d pts</string>
   <string name="badge_share">Compartir mi logro</string>
   <string name="badge_share_chooser">Compartir mi logro</string>
   <string name="badge_share_text_crown">¡Quedé en primer lugar en %1$s en SoyMeksika!</string>

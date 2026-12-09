@@ -43,6 +43,7 @@ enum class RewardTier { CROWN, SILVER, BRONZE, TOP10, PARTICIPANT }
 data class Standing(
     val rank: Int,
     val nickname: String,
+    /** Event points: the total of every accepted round. */
     val score: Int,
     val isMe: Boolean = false,
 ) {
@@ -56,7 +57,10 @@ data class Standing(
         }
 }
 
-/** The player's numbers in one event. */
+/**
+ * The player's numbers in one event. Every round adds to [total], which is what the ranking
+ * uses; [best] is the best single round ("Mejor" on screen).
+ */
 data class MyEventStats(
     val best: Int,
     val rank: Int,
@@ -65,6 +69,8 @@ data class MyEventStats(
     val pointsToTop10: Int,
     /** Points needed to pass the player right above, or null when first. */
     val pointsToNextRank: Int?,
+    /** Event total: the sum of every accepted round. */
+    val total: Int = best,
 )
 
 data class Leaderboard(
@@ -135,12 +141,16 @@ data class RoundTicket(
 
 sealed interface RoundOutcome {
     data class Accepted(
+        /** This round's points. */
         val score: Int,
+        /** Best single round before this one. */
         val previousBest: Int,
         val rank: Int,
         val rankChange: Int,
         val pointsToNextRank: Int?,
         val verifying: Boolean,
+        /** Event total after adding this round (what the ranking uses). */
+        val total: Int = score,
     ) : RoundOutcome {
         val isNewRecord: Boolean get() = score > previousBest
     }

@@ -106,15 +106,24 @@
     <string-array name="rules_how">
         <item>Cada partida dura 60 segundos. Cada toque al botón = 1 punto.</item>
         <item>El botón empieza a moverse y se hace más chico. Fallar no resta.</item>
-        <item>Cuenta tu mejor partida del evento. Juega otra vez viendo un anuncio.</item>
-        <item>Las partidas de práctica no cuentan para el ranking.</item>
+        <item>Cada partida que juegas suma sus puntos a tu total del evento: entre más juegas, más subes.</item>
+        <item>«Mejor» es tu mejor partida, para que veas cómo vas mejorando. El ranking se ordena por tu total.</item>
+        <item>Después de cada partida puedes jugar otra viendo un anuncio corto, las veces que quieras.</item>
+        <item>Las partidas de práctica no suman puntos ni cuentan para el ranking.</item>
+    </string-array>
+    <string name="rules_winner_title">Cómo se elige al ganador</string>
+    <string-array name="rules_winner">
+        <item>Gana quien tenga más puntos en total cuando cierra el evento.</item>
+        <item>Si dos jugadores empatan, gana quien llegó primero a ese total.</item>
+        <item>Solo suman las partidas que el servidor revisó y aceptó. Las rechazadas por el sistema antitrampas no suman nada.</item>
+        <item>Mientras el evento está abierto, el ranking es provisional. Al cerrar revisamos las partidas y publicamos los resultados oficiales en la app.</item>
+        <item>Si alguien del top es descalificado por trampa, todos los que estaban abajo suben un lugar.</item>
+        <item>1er lugar: Corona y Salón de la fama. 2º y 3º: trofeo de plata o de bronce. Del 4º al 10º: insignia Top 10.</item>
     </string-array>
     <string name="rules_events_title">Eventos y ranking</string>
     <string-array name="rules_events">
         <item>Cada evento tiene fecha y hora de inicio y de fin (hora del centro de México). Solo cuentan las partidas que terminan dentro de ese tiempo.</item>
-        <item>El ranking se ordena por tu mejor puntaje del evento.</item>
-        <item>Empates: gana quien logró el puntaje primero.</item>
-        <item>Al cerrar el evento revisamos las partidas antes de publicar los resultados oficiales.</item>
+        <item>Cada evento tiene su propio ranking y sus propios ganadores. Tu total empieza en cero en cada evento.</item>
     </string-array>
     <string name="rules_rewards_title">Recompensas</string>
     <string-array name="rules_rewards">
@@ -126,9 +135,9 @@
     </string-array>
     <string name="rules_account_title">Tu cuenta</string>
     <string-array name="rules_account">
-        <item>Una cuenta por número de celular: una persona, una cuenta.</item>
+        <item>Una persona, una cuenta. Entras con tu cuenta de Google.</item>
         <item>Debes tener 13 años o más para jugar.</item>
-        <item>Tu apodo es público. Tu número nunca se muestra en el ranking.</item>
+        <item>Tu apodo es público. Tu correo nunca se muestra en el ranking.</item>
         <item>Los apodos ofensivos o que se hagan pasar por otra persona se pueden cambiar o bloquear.</item>
     </string-array>
     <string name="rules_fair_title">Juego limpio</string>

@@ -38,6 +38,7 @@
         <item quantity="many">puntos</item>
         <item quantity="other">puntos</item>
     </plurals>
+    <string name="timeup_total">+%1$d a tu total · %2$s pts en el evento</string>
     <string name="timeup_record">Récord personal · antes %1$d</string>
     <string name="timeup_rank_label">LUGAR EN EL EVENTO</string>
     <string name="timeup_rank">#%1$d</string>
@@ -77,7 +78,7 @@
     <!-- Rewarded ad unavailable (3f) -->
     <string name="ad_nofill_title">No hay anuncio disponible ahora</string>
     <string name="ad_needed_title">¿Otra partida?</string>
-    <string name="ad_needed_body">Todas las partidas son gratis: mira un anuncio corto y juega otra vez, las veces que quieras. Tu mejor puntaje es el que cuenta.</string>
+    <string name="ad_needed_body">Todas las partidas son gratis: mira un anuncio corto y juega otra vez, las veces que quieras. Cada partida suma puntos a tu total del evento.</string>
     <string name="ad_needed_cta">Ver anuncio y jugar</string>
     <string name="ad_nofill_body">A veces no hay anuncios para tu zona. Podrás reintentar en un momento; tu lugar en el ranking no cambia.</string>
     <string name="ad_nofill_next">Nuevo intento en %1$d:%2$02d</string>

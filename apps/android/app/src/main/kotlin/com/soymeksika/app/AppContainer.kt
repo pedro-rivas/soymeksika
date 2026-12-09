@@ -13,6 +13,7 @@ import com.soymeksika.app.data.GameRepository
 import com.soymeksika.app.data.RewardsRepository
 import com.soymeksika.app.data.firebase.CurrentActivity
 import com.soymeksika.app.data.firebase.FirebaseAuthRepository
+import com.soymeksika.app.data.firebase.ApiGameRepository
 import com.soymeksika.app.data.mock.MockBackend
 import com.soymeksika.app.push.Push
 
@@ -34,7 +35,7 @@ class AppContainer(context: Context, currentActivity: CurrentActivity) {
         }
     val events: EventRepository = backend
     val rewards: RewardsRepository = backend
-    val game: GameRepository = backend
+    val game: GameRepository = if (BuildConfig.FIREBASE_ENABLED) ApiGameRepository(backend, tracker) else backend
 }
 
 class SoyMeksikaApp : Application() {
