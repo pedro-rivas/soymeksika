@@ -1,0 +1,14 @@
+{
+  "auth": {
+    "providers": {
+      "googleSignIn": {
+        "oAuthBrandDisplayName": "SoyMeksika",
+        "supportEmail": "patria.ai.apps@gmail.com",
+        "authorizedRedirectUris": [
+          "https://soy-meksika.firebaseapp.com/__/auth/handler",
+          "http://localhost"
+        ]
+      }
+    }
+  }
+}

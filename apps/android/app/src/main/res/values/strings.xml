@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SoyMeksika</string>
+    <!-- Shared. Screen-specific strings live in strings_<feature>.xml. -->
+    <string name="tab_home">Inicio</string>
+    <string name="tab_ranking">Ranking</string>
+    <string name="tab_profile">Perfil</string>
+    <string name="cd_back">Regresar</string>
+    <string name="cd_close">Cerrar</string>
+    <string name="action_retry">Reintentar</string>
+    <string name="push_channel_events">Eventos</string>
+    <string name="push_channel_events_description">Avisos cuando empieza un evento y cuando salen los ganadores.</string>
+    <string name="error_generic">Algo salió mal. Revisa tu conexión e intenta de nuevo.</string>
+</resources>

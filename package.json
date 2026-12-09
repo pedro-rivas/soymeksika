@@ -7,7 +7,10 @@
     "lint": "turbo run lint",
     "format": "prettier --write \"**/*.{ts,tsx,md}\"",
     "deploy": "vercel --cwd apps/web",
-    "deploy:prod": "vercel --cwd apps/web --prod"
+    "deploy:prod": "vercel --cwd apps/web --prod",
+    "android:build": "cd apps/android && ./gradlew :app:assembleDebug",
+    "android:test": "cd apps/android && ./gradlew :core:game:test",
+    "game:vectors": "pnpm --filter @soymeksika/game-core vectors"
   },
   "devDependencies": {
     "prettier": "^3.5.3",

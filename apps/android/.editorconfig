@@ -1,0 +1,22 @@
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+indent_style = space
+indent_size = 4
+trim_trailing_whitespace = true
+
+[*.{kt,kts}]
+ktlint_code_style = ktlint_official
+max_line_length = 120
+
+# Composable functions are PascalCase nouns by convention.
+ktlint_function_naming_ignore_when_annotated_with = Composable
+
+# Compose lint rules (io.nlopez.compose.rules). The theme's locals are the only allowed CompositionLocals.
+compose_allowed_composition_locals = LocalSoyColors
+
+[*.{xml,json,yml,yaml,toml}]
+indent_size = 2
