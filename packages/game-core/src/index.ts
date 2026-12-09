@@ -25,6 +25,12 @@ export const PHASE = {
   slowAutoUntil: 45_000,
 } as const;
 
+/**
+ * Taps this far outside the drawn circle still count as hits (logical units; about 8 dp on a
+ * 390 dp-wide phone). Matters most when the button shrinks in the last 15 s.
+ */
+export const HIT_TOLERANCE = 22;
+
 export const AUTO_JUMP_SLOW_MS = 900;
 export const AUTO_JUMP_FAST_MS = 550;
 
@@ -106,7 +112,9 @@ export class RoundSim {
   private nextAuto = 0;
   private lastT = 0;
   position: Point = { x: FIELD_W / 2, y: FIELD_H / 2 };
+  /** Round score: +1 per hit, −1 per miss, never below 0. */
   score = 0;
+  hits = 0;
   misses = 0;
 
   constructor(seed: string) {
@@ -124,17 +132,19 @@ export class RoundSim {
     this.lastT = Math.max(this.lastT, now);
   }
 
-  /** Register a touch. Returns true when it hit the button (1 point). */
+  /** Register a touch. Returns true when it hit the button (+1); a miss costs 1 point (floor 0). */
   tap(t: number, x: number, y: number): boolean {
     if (t < this.lastT || t > ROUND_MS) return false;
     this.advance(t);
-    const r = sizeAt(t) / 2;
+    const r = sizeAt(t) / 2 + HIT_TOLERANCE;
     const dx = x - this.position.x;
     const dy = y - this.position.y;
     if (dx * dx + dy * dy > r * r) {
       this.misses++;
+      this.score = Math.max(0, this.score - 1);
       return false;
     }
+    this.hits++;
     this.score++;
     if (phaseAt(t) !== 'still') this.jump();
     return true;
@@ -209,7 +219,7 @@ export function replayRound(seed: string, taps: readonly Tap[]): ReplayResult {
   const valid = flags.size === 0;
   return {
     score: valid ? sim.score : 0,
-    hits: sim.score,
+    hits: sim.hits,
     misses: sim.misses,
     flags: [...flags],
     peakTapsPerSecond: peak,

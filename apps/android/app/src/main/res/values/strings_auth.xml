@@ -105,7 +105,7 @@
     <string name="rules_how_title">Cómo se juega</string>
     <string-array name="rules_how">
         <item>Cada partida dura 60 segundos. Cada toque al botón = 1 punto.</item>
-        <item>El botón empieza a moverse y se hace más chico. Fallar no resta.</item>
+        <item>El botón empieza a moverse y se hace más chico. Tocar fuera del círculo resta 1 punto (tu puntaje nunca baja de 0).</item>
         <item>Cada partida que juegas suma sus puntos a tu total del evento: entre más juegas, más subes.</item>
         <item>«Mejor» es tu mejor partida, para que veas cómo vas mejorando. El ranking se ordena por tu total.</item>
         <item>Después de cada partida puedes jugar otra viendo un anuncio corto, las veces que quieras.</item>
@@ -148,4 +148,18 @@
     </string-array>
     <string name="rules_contact">¿Dudas sobre las reglas? Escríbenos a hola@soymeksika.com.</string>
     <string name="profile_demo_crash">Probar Crashlytics (cierra la app)</string>
+    <string name="profile_sound">Sonido y vibración</string>
+    <string name="sound_title">Sonido y vibración</string>
+    <string name="sound_music">Música</string>
+    <string name="sound_music_detail">Ritmo de fondo durante la partida. Se acelera en el turbo.</string>
+    <string name="sound_effects">Efectos de sonido</string>
+    <string name="sound_effects_detail">Pop en cada acierto, golpe en cada fallo y tic en los últimos 10 s.</string>
+    <string name="sound_vibration">Vibración</string>
+    <string name="sound_vibration_detail">Toques cortos al acertar y al fallar. Sigue el ajuste de vibración de tu teléfono.</string>
+    <string name="sound_numbers">Números flotantes</string>
+    <string name="sound_numbers_detail">+1 y −1 donde tocas.</string>
+    <string name="sound_shake">Sacudir al fallar</string>
+    <string name="sound_shake_detail">Pequeña sacudida del campo en cada −1.</string>
+    <string name="sound_music_volume">Volumen de la música</string>
+    <string name="sound_music_volume_detail">Los efectos suenan aunque bajes la música.</string>
 </resources>

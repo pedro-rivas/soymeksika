@@ -152,7 +152,12 @@ class ProfileViewModel(private val auth: AuthRepository) : ViewModel() {
 }
 
 @Composable
-internal fun ProfileRouteContent(onOpenTrophies: () -> Unit, onOpenEventHistory: () -> Unit, onOpenRules: () -> Unit) {
+internal fun ProfileRouteContent(
+    onOpenTrophies: () -> Unit,
+    onOpenEventHistory: () -> Unit,
+    onOpenRules: () -> Unit,
+    onOpenSoundSettings: () -> Unit = {},
+) {
     val context = LocalContext.current
     val container = context.appContainer
     val viewModel = viewModel { ProfileViewModel(container.auth) }
@@ -168,6 +173,7 @@ internal fun ProfileRouteContent(onOpenTrophies: () -> Unit, onOpenEventHistory:
             onOpenEventHistory = onOpenEventHistory,
             onOpenHallOfFame = onOpenTrophies,
             onOpenRules = onOpenRules,
+            onOpenSoundSettings = onOpenSoundSettings,
             onOpenUrl = { url ->
                 try {
                     context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
@@ -194,6 +200,7 @@ class ProfileActions(
     val onOpenEventHistory: () -> Unit = {},
     val onOpenHallOfFame: () -> Unit = {},
     val onOpenRules: () -> Unit = {},
+    val onOpenSoundSettings: () -> Unit = {},
     val onOpenUrl: (String) -> Unit = {},
     val onNotificationsChange: (Boolean) -> Unit = {},
     val onShowDialog: (ProfileDialog) -> Unit = {},
@@ -239,6 +246,8 @@ fun ProfileScreen(state: ProfileUiState, showDemo: Boolean, actions: ProfileActi
             NavRow(stringResource(R.string.profile_hall_of_fame), trailing = stringResource(R.string.profile_hall_of_fame_value), onClick = actions.onOpenHallOfFame)
             RowDivider()
             SwitchRow(stringResource(R.string.profile_notifications), checked = player.notificationsOn, onCheckedChange = actions.onNotificationsChange)
+            RowDivider()
+            NavRow(stringResource(R.string.profile_sound), onClick = actions.onOpenSoundSettings)
         }
 
         RowGroup {

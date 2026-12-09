@@ -54,6 +54,7 @@ sealed interface GameUiState {
     /** 3b/3c. Everything that changes per frame lives in [clock], not in this flow. */
     data class Playing(val header: RoundHeader, val clock: RoundClock) : GameUiState
 
+    /** Time is up: "¡Tiempo!" first, then "Verificando partida…" while the server scores it. */
     data class Submitting(val score: Int) : GameUiState
 
     /** 3d, 5b or 5c. [retrying] is true while a pending upload is being sent again. */
@@ -62,6 +63,8 @@ sealed interface GameUiState {
         val roundId: String,
         val outcome: RoundOutcome,
         val retrying: Boolean = false,
+        /** What the phone counted, for the results screen (the server's score is in [outcome]). */
+        val stats: RoundStats = RoundStats(),
     ) : GameUiState
 
     /** 3e. The real ad SDK draws the ad; the app only shows the reward countdown. */
@@ -77,6 +80,37 @@ sealed interface GameUiState {
  * [score] changes on hits. The rest (hit pop, trail) is read in the draw pass, which already
  * runs every frame while the round is on.
  */
+enum class TapResult { HIT, MILESTONE, MISS, IGNORED }
+
+/** The round as the phone counted it: shown as "aciertos − fallos" on the results screen. */
+data class RoundStats(val hits: Int = 0, val misses: Int = 0, val bestStreak: Int = 0)
+
+/**
+ * A small ring of recent taps (time, position, hit or miss, streak) for the floating numbers and
+ * ripples. Plain arrays, no allocation per tap; at most [CAPACITY] are ever on screen.
+ */
+internal class TapFeedback {
+    val timeMs = LongArray(CAPACITY) { -1_000_000L }
+    val x = DoubleArray(CAPACITY)
+    val y = DoubleArray(CAPACITY)
+    val hit = BooleanArray(CAPACITY)
+    val streak = IntArray(CAPACITY)
+    private var next = 0
+
+    fun add(t: Long, x: Double, y: Double, hit: Boolean, streak: Int) {
+        timeMs[next] = t
+        this.x[next] = x
+        this.y[next] = y
+        this.hit[next] = hit
+        this.streak[next] = streak
+        next = (next + 1) % CAPACITY
+    }
+
+    companion object {
+        const val CAPACITY = 8
+    }
+}
+
 @Stable
 class RoundClock internal constructor(seed: String) {
     internal val sim = RoundSim(seed)
@@ -88,10 +122,21 @@ class RoundClock internal constructor(seed: String) {
     var score by mutableIntStateOf(0)
         internal set
 
-    /** Round time (ms) and logical position of the last hit, for the "+1" pop. */
+    /** Hits in a row; a miss resets it. Shown as "Racha ×N" from 10. */
+    var streak by mutableIntStateOf(0)
+        internal set
+    var bestStreak = 0
+        internal set
+
+    /** Round time (ms) of the last hit, for the button pop. */
     internal var lastHitMs = -1_000_000L
-    internal var lastHitX = 0.0
-    internal var lastHitY = 0.0
+
+    /** Round time (ms) of the last miss: tints the score red and drives the optional shake. */
+    var lastMissMs by mutableLongStateOf(-1_000_000L)
+        internal set
+
+    /** Recent hits and misses for the floating "+1"/"−1" and the ripples, drawn every frame. */
+    internal val feedback = TapFeedback()
 
     /** The two previous button positions, newest first: x0, y0, x1, y1. */
     internal val trail = DoubleArray(4)
@@ -110,20 +155,29 @@ class RoundClock internal constructor(seed: String) {
         return t
     }
 
-    internal fun tap(uptimeMs: Long, x: Double, y: Double) {
+    /** Registers a touch and says what happened, so the screen can play the matching sound and buzz. */
+    internal fun tap(uptimeMs: Long, x: Double, y: Double): TapResult {
         // A touch can carry a timestamp slightly older than the last frame the simulation
         // reached. Score it at the frame time, i.e. against the button the player saw, and
         // record that time so the server's replay evaluates exactly the same thing.
         val t = maxOf((uptimeMs - startedAt).toDouble(), sim.time)
-        if (t < 0 || t > GameRules.ROUND_MS) return
+        if (t < 0 || t > GameRules.ROUND_MS) return TapResult.IGNORED
         taps += Tap(t, x, y)
-        if (sim.tap(t, x, y)) {
+        val hit = sim.tap(t, x, y)
+        score = sim.score
+        val result = if (hit) {
             lastHitMs = t.toLong()
-            lastHitX = x
-            lastHitY = y
-            score = sim.score
+            streak += 1
+            bestStreak = maxOf(bestStreak, streak)
+            if (streak % 10 == 0) TapResult.MILESTONE else TapResult.HIT
+        } else {
+            lastMissMs = t.toLong()
+            streak = 0
+            TapResult.MISS
         }
+        feedback.add(t.toLong(), x, y, hit, streak)
         trackJump()
+        return result
     }
 
     private fun trackJump() {
@@ -163,6 +217,7 @@ class GameViewModel(
     private var clock: RoundClock? = null
     private var finishedTaps: List<Tap> = emptyList()
     private var finishedScore = 0
+    private var finishedStats = RoundStats()
     private var endedAt = 0L
 
     private var roundJob: Job? = null
@@ -222,10 +277,10 @@ class GameViewModel(
         return true
     }
 
-    /** A touch in logical field coordinates. */
-    fun onTap(uptimeMs: Long, x: Double, y: Double) {
-        if (_state.value !is GameUiState.Playing) return
-        clock?.tap(uptimeMs, x, y)
+    /** A touch in logical field coordinates. Returns what happened, for sound and vibration. */
+    fun onTap(uptimeMs: Long, x: Double, y: Double): TapResult {
+        if (_state.value !is GameUiState.Playing) return TapResult.IGNORED
+        return clock?.tap(uptimeMs, x, y) ?: TapResult.IGNORED
     }
 
     fun showExitDialog() {
@@ -307,6 +362,7 @@ class GameViewModel(
         _exitDialog.value = false
         finishedTaps = c.taps.toList()
         finishedScore = c.score
+        finishedStats = RoundStats(hits = c.sim.hits, misses = c.sim.misses, bestStreak = c.bestStreak)
         endedAt = SystemClock.elapsedRealtime()
         _state.value = GameUiState.Submitting(c.score)
         submit()
@@ -323,7 +379,7 @@ class GameViewModel(
             } catch (_: Exception) {
                 RoundOutcome.PendingUpload(finishedScore)
             }
-            _state.value = GameUiState.Result(header, t.roundId, outcome)
+            _state.value = GameUiState.Result(header, t.roundId, outcome, stats = finishedStats)
             // Upload retries must not count the same round twice.
             if (loggedRoundId != t.roundId) tracker.event(
                 Events.ROUND_END,

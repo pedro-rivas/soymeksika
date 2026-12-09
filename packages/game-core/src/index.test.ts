@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   FIELD_H,
   FIELD_W,
+  HIT_TOLERANCE,
   ROUND_MS,
   RoundSim,
   SIZE_END,
@@ -81,14 +82,26 @@ test('replay gives the same score the client saw', () => {
   assert.equal(result.misses, 0);
 });
 
-test('taps that miss the button do not score', () => {
+test('a miss costs a point, and the score never drops below 0', () => {
+  const C = { x: FIELD_W / 2, y: FIELD_H / 2 };
   const taps: Tap[] = [
-    { t: 1000, x: FIELD_W / 2, y: FIELD_H / 2 }, // centre: hit
-    { t: 1300, x: 5, y: 5 }, // corner: miss
+    { t: 400, x: 5, y: 5 }, // miss at 0: stays 0
+    { t: 700, ...C }, // hit: 1
+    { t: 1000, ...C }, // hit: 2
+    { t: 1300, x: 5, y: 5 }, // miss: 1
   ];
   const result = replayRound('miss', taps);
   assert.equal(result.score, 1);
-  assert.equal(result.misses, 1);
+  assert.equal(result.hits, 2);
+  assert.equal(result.misses, 2);
+});
+
+test('a tap just outside the drawn circle still counts (hit tolerance)', () => {
+  const r = SIZE_START / 2;
+  const near = replayRound('tol', [{ t: 500, x: FIELD_W / 2 + r + HIT_TOLERANCE - 1, y: FIELD_H / 2 }]);
+  const far = replayRound('tol', [{ t: 500, x: FIELD_W / 2 + r + HIT_TOLERANCE + 1, y: FIELD_H / 2 }]);
+  assert.equal(near.hits, 1);
+  assert.equal(far.misses, 1);
 });
 
 test('the wrong seed scores far lower (cannot reuse taps from another round)', () => {

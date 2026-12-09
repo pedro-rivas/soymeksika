@@ -75,7 +75,7 @@
     <string name="event_detail_how_to">CÓMO SE JUEGA</string>
     <string-array name="event_detail_steps">
         <item>Cada partida dura 60 segundos. Cada toque al botón = 1 punto.</item>
-        <item>El botón empieza a moverse y se hace más chico. Fallar no resta.</item>
+        <item>El botón se mueve y se hace más chico. Tocar fuera del círculo resta 1 punto.</item>
         <item>Cada partida suma sus puntos a tu total del evento. Juega otra vez viendo un anuncio.</item>
         <item>Gana quien sume más puntos. Empates: gana quien llegó primero a ese total.</item>
     </string-array>

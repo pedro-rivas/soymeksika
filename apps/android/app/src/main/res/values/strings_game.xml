@@ -7,7 +7,7 @@
     <string name="game_best">Mejor: %1$d</string>
     <string name="game_get_ready">PREPÁRATE</string>
     <string name="game_go">¡Ya!</string>
-    <string name="game_ready_hint">Toca el botón rosa todas las veces que puedas. Después de 10 s empieza a moverse.</string>
+    <string name="game_ready_hint">Toca el botón rosa todas las veces que puedas. Fuera del círculo resta 1 punto. Después de 10 s empieza a moverse.</string>
     <string name="game_server_note">La partida empieza cuando el servidor confirma tu turno. No cierres la app durante la partida.</string>
     <string name="game_start_error">No pudimos iniciar la partida. Revisa tu conexión e intenta de nuevo.</string>
 
@@ -120,4 +120,13 @@
     <string name="offline_rule_2">Si se corta &lt;b>al final&lt;/b>, el resultado firmado se envía después.</string>
     <string name="offline_rule_3">Si el evento cierra mientras estás sin conexión, solo cuentan partidas iniciadas antes del cierre.</string>
     <string name="offline_retry_now">Reintentar ahora</string>
+    <string name="game_minus_one">−1</string>
+    <string name="game_streak">Racha ×%1$d</string>
+    <string name="game_time_up">¡Tiempo!</string>
+    <string name="timeup_hits">ACIERTOS</string>
+    <string name="timeup_misses_label">FALLOS</string>
+    <string name="timeup_best_streak">MEJOR RACHA</string>
+    <string name="timeup_hits_value">+%1$d</string>
+    <string name="timeup_misses_value">−%1$d</string>
+    <string name="timeup_streak_value">×%1$d</string>
 </resources>
