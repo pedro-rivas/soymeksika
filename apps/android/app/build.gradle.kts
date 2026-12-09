@@ -40,6 +40,10 @@ android {
         // Phone (SMS) sign-in is built but hidden until the Phone provider is set up in Firebase.
         buildConfigField("boolean", "PHONE_SIGN_IN", "false")
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$webClientId\"")
+        // The Next.js API on Vercel that scores rounds. Override with -Psoymeksika.apiBaseUrl=…
+        // (e.g. a preview deployment or http://10.0.2.2:3000 for a local `next dev`).
+        val apiBaseUrl = (project.findProperty("soymeksika.apiBaseUrl") as String?) ?: "https://www.soymeksika.com"
+        buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
     }
 
     buildTypes {

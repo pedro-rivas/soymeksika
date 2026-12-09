@@ -38,6 +38,7 @@ private class RulesSection(@param:StringRes val title: Int, @param:ArrayRes val 
 
 private val sections = listOf(
     RulesSection(R.string.rules_how_title, R.array.rules_how),
+    RulesSection(R.string.rules_winner_title, R.array.rules_winner),
     RulesSection(R.string.rules_events_title, R.array.rules_events),
     RulesSection(R.string.rules_rewards_title, R.array.rules_rewards),
     RulesSection(R.string.rules_account_title, R.array.rules_account),

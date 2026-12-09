@@ -55,6 +55,7 @@ import com.soymeksika.app.ui.profile.RulesRoute
 import com.soymeksika.app.ui.rewards.BadgeUnlockedRoute
 import com.soymeksika.app.ui.rewards.EventEndedRoute
 import com.soymeksika.app.ui.rewards.LeaderboardRoute
+import com.soymeksika.app.ui.rewards.PlayerScoresRoute
 import com.soymeksika.app.ui.rewards.TrophyCaseRoute
 import com.soymeksika.app.ui.theme.LocalSoyColors
 
@@ -137,6 +138,7 @@ fun AppNavigation(modifier: Modifier = Modifier) {
                         eventId = key.eventId,
                         showPast = key.showPast,
                         onOpenEventResults = { eventId -> navigator.navigate(Route.EventEnded(eventId)) },
+                        onOpenPlayer = { eventId, playerId -> navigator.navigate(Route.PlayerScores(eventId, playerId)) },
                     )
                 }
                 entry<Route.Profile> {
@@ -180,6 +182,9 @@ fun AppNavigation(modifier: Modifier = Modifier) {
                         onClose = navigator::goBack,
                         onOpenTrophies = { navigator.navigate(Route.TrophyCase) },
                     )
+                }
+                entry<Route.PlayerScores> { key ->
+                    PlayerScoresRoute(eventId = key.eventId, playerId = key.playerId, onBack = navigator::goBack)
                 }
                 entry<Route.TrophyCase> {
                     TrophyCaseRoute(onBack = navigator::goBack)

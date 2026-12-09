@@ -192,6 +192,7 @@ fun LeaderboardScreen(
     onRetryPast: () -> Unit,
     onOpenEventResults: (eventId: String) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenPlayer: (eventId: String, playerId: String) -> Unit = { _, _ -> },
 ) {
     val event = (state.current as? CurrentTabState.Content)?.board?.event
     Column(
@@ -225,6 +226,7 @@ fun LeaderboardScreen(
                     board = current.board,
                     isRefreshing = state.isRefreshing,
                     onRefresh = onRefresh,
+                    onOpenPlayer = { playerId -> onOpenPlayer(current.board.event.id, playerId) },
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -299,13 +301,20 @@ private fun SegmentTab(label: String, selected: Boolean, onClick: () -> Unit, mo
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CurrentStandings(board: Leaderboard, isRefreshing: Boolean, onRefresh: () -> Unit, modifier: Modifier = Modifier) {
+private fun CurrentStandings(
+    board: Leaderboard,
+    isRefreshing: Boolean,
+    onRefresh: () -> Unit,
+    onOpenPlayer: (playerId: String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val colors = LocalSoyColors.current
     // Resolved once here, not per lazy item.
     val crownTag = stringResource(R.string.ranking_tag_crown)
     val trophyTag = stringResource(R.string.ranking_tag_trophy)
     val top10Tag = stringResource(R.string.ranking_tag_top10)
     val emptyText = stringResource(R.string.ranking_empty)
+    val openPlayerLabel = stringResource(R.string.ranking_open_player)
     Column(modifier) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(stringResource(R.string.ranking_col_player), style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.7.sp), color = colors.muted)
@@ -337,6 +346,9 @@ private fun CurrentStandings(board: Leaderboard, isRefreshing: Boolean, onRefres
                 items(board.top, key = { it.nickname }, contentType = { "standing" }) { standing ->
                     RankRow(
                         standing = standing,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable(onClickLabel = openPlayerLabel) { onOpenPlayer(standing.playerId) },
                         tag = when (standing.tier) {
                             RewardTier.CROWN -> crownTag
                             RewardTier.SILVER, RewardTier.BRONZE -> trophyTag
@@ -350,7 +362,14 @@ private fun CurrentStandings(board: Leaderboard, isRefreshing: Boolean, onRefres
         val me = board.me
         val stats = board.myStats
         if (me != null && stats != null) {
-            MyRankBar(me, stats, Modifier.padding(top = 8.dp, bottom = 12.dp))
+            MyRankBar(
+                me,
+                stats,
+                Modifier
+                    .padding(top = 8.dp, bottom = 12.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .clickable(onClickLabel = openPlayerLabel) { onOpenPlayer(me.playerId) },
+            )
         }
     }
 }

@@ -9,6 +9,7 @@ import com.soymeksika.app.data.model.GoogleSignInResult
 import com.soymeksika.app.data.model.HomeState
 import com.soymeksika.app.data.model.Leaderboard
 import com.soymeksika.app.data.model.MxState
+import com.soymeksika.app.data.model.PlayerScores
 import com.soymeksika.app.data.model.RoundOutcome
 import com.soymeksika.app.data.model.RoundTicket
 import com.soymeksika.app.data.model.Session
@@ -53,6 +54,9 @@ interface EventRepository {
     suspend fun pastEvents(): List<GameEvent>
 
     suspend fun finalResults(eventId: String): FinalResults
+
+    /** A player's total, best and every accepted round (score and time) in an event. */
+    suspend fun playerScores(eventId: String, playerId: String): PlayerScores
 }
 
 interface RewardsRepository {

@@ -30,3 +30,5 @@ next-env.d.ts
 # Firebase CLI
 firebase-debug.log
 .firebase/
+firestore-debug.log
+ui-debug.log

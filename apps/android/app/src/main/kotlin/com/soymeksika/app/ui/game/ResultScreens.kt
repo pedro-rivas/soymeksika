@@ -76,6 +76,16 @@ internal fun TimeUpScreen(
         content = {
             TimeUpScore(outcome.score)
             if (outcome.isNewRecord) RecordChip(outcome.previousBest)
+            // Every round adds to the event total, which is what the ranking uses.
+            Text(
+                stringResource(
+                    R.string.timeup_total,
+                    outcome.score,
+                    java.text.NumberFormat.getIntegerInstance(java.util.Locale.forLanguageTag("es-MX")).format(outcome.total),
+                ),
+                style = MaterialTheme.typography.titleSmall,
+                color = colors.gold,
+            )
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -432,7 +442,7 @@ private val ListStyle = TextStyle(fontSize = 14.sp, lineHeight = 20.sp)
 private fun TimeUpPreview() {
     SoyPreview {
         TimeUpScreen(
-            RoundOutcome.Accepted(score = 118, previousBest = 87, rank = 7, rankChange = 35, pointsToNextRank = 3, verifying = true),
+            RoundOutcome.Accepted(score = 118, previousBest = 87, rank = 7, rankChange = 35, pointsToNextRank = 3, verifying = true, total = 1234),
             onWatchAd = {},
             onOpenLeaderboard = {},
             onShare = {},

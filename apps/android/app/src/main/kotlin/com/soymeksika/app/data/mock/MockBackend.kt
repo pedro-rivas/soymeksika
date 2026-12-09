@@ -18,6 +18,8 @@ import com.soymeksika.app.data.model.Leaderboard
 import com.soymeksika.app.data.model.MxState
 import com.soymeksika.app.data.model.MyEventStats
 import com.soymeksika.app.data.model.Player
+import com.soymeksika.app.data.model.PlayerRound
+import com.soymeksika.app.data.model.PlayerScores
 import com.soymeksika.app.data.model.RewardTier
 import com.soymeksika.app.data.model.RoundOutcome
 import com.soymeksika.app.data.model.RoundTicket
@@ -103,7 +105,7 @@ class MockBackend : AuthRepository, EventRepository, GameRepository, RewardsRepo
         )
         handles.forEachIndexed { i, name -> add(name to (104 - i / 2)) }
         for (i in 1..20) add("jugador_${300 + i * 7}" to (86 - i))
-    }
+    }.map { (name, points) -> name to points * TOTAL_FACTOR }
 
     private val takenNicknames = others.map { it.first.lowercase() }.toSet() + setOf("admin", "soymeksika")
 
@@ -133,6 +135,9 @@ class MockBackend : AuthRepository, EventRepository, GameRepository, RewardsRepo
     )
     private var myRounds = 22
 
+    /** Event total for the live event: every accepted round adds to it. Ranking uses this. */
+    private val myTotal = MutableStateFlow(87 * TOTAL_FACTOR)
+
     /** The player's profile and stats, for an auth repository that only owns sign-in. */
     val player: StateFlow<Player> = me.asStateFlow()
 
@@ -145,6 +150,16 @@ class MockBackend : AuthRepository, EventRepository, GameRepository, RewardsRepo
 
     /** Official rounds the player may start without an ad (one free per day, +1 per rewarded ad). */
     private val credits = MutableStateFlow(1)
+
+    /** Uses one official-round credit; false when the player must watch an ad first. */
+    fun takeCredit(): Boolean {
+        if (credits.value <= 0) return false
+        credits.update { it - 1 }
+        return true
+    }
+
+    /** Gives a credit back (the round could not start). */
+    fun refundCredit() = credits.update { it + 1 }
     private var strikes = 0
 
     override suspend fun signInWithGoogle(): GoogleSignInResult {
@@ -220,8 +235,8 @@ class MockBackend : AuthRepository, EventRepository, GameRepository, RewardsRepo
     /** Finished events have fixed results; the player was #3 in Copa Patria and #15 in Copa de Muertos. */
     private fun pastStandings(eventId: String): List<Standing> {
         val (winner, myRank) = when (eventId) {
-            "copa-patria" -> ("norteño_rapido" to 133) to 3
-            else -> ("la_guera_mx" to 139) to 8
+            "copa-patria" -> ("norteño_rapido" to 133 * TOTAL_FACTOR) to 3
+            else -> ("la_guera_mx" to 139 * TOTAL_FACTOR) to 8
         }
         // Everyone else scored lower than the champion in that event.
         val field = listOf(winner) + others.filter { it.first != winner.first }.map { (n, s) -> n to s - (others.first().second - winner.second) - 2 }
@@ -230,7 +245,7 @@ class MockBackend : AuthRepository, EventRepository, GameRepository, RewardsRepo
             add(myRank - 1, me.value.nickname to myScore)
         }
         return withMe.mapIndexed { i, (name, score) ->
-            Standing(rank = i + 1, nickname = name, score = score, isMe = name == me.value.nickname)
+            Standing(rank = i + 1, nickname = name, score = score, isMe = name == me.value.nickname, playerId = playerIdOf(name))
         }
     }
 
@@ -238,9 +253,75 @@ class MockBackend : AuthRepository, EventRepository, GameRepository, RewardsRepo
         (listOf(liveEvent, upcomingEvent) + pastEvents).firstOrNull { it.id == eventId } ?: liveEvent
 
     private fun standings(): List<Standing> {
-        val all = (others + (me.value.nickname to me.value.record)).sortedByDescending { it.second }
+        val all = (others + (me.value.nickname to myTotal.value)).sortedByDescending { it.second }
         return all.mapIndexed { i, (name, score) ->
-            Standing(rank = i + 1, nickname = name, score = score, isMe = name == me.value.nickname)
+            Standing(rank = i + 1, nickname = name, score = score, isMe = name == me.value.nickname, playerId = playerIdOf(name))
+        }
+    }
+
+    private fun playerIdOf(nickname: String) = if (nickname == me.value.nickname) "me" else nickname
+
+    /** Your own accepted rounds in the live event, newest first; grows as you play. */
+    private val myHistory: MutableList<PlayerRound> by lazy {
+        fakeRounds("me", total = myTotal.value, count = myRounds, best = me.value.record).toMutableList()
+    }
+
+    override suspend fun playerScores(eventId: String, playerId: String): PlayerScores {
+        latency()
+        val event = eventById(eventId)
+        val live = event.id == liveEvent.id
+        val board = if (live) standings() else pastStandings(event.id)
+        val standing = board.firstOrNull { it.playerId == playerId } ?: board.first()
+        val rounds = if (standing.isMe && live) {
+            myHistory.toList()
+        } else {
+            val count = 3 + (standing.nickname.hashCode() and 0x7fffffff) % 6
+            fakeRounds(standing.playerId + event.id, total = standing.score, count = count, best = null, endsAt = minOf(event.endsAt, Instant.now()))
+        }
+        return PlayerScores(
+            eventId = event.id,
+            eventName = event.name,
+            playerId = standing.playerId,
+            nickname = standing.nickname,
+            rank = standing.rank,
+            players = event.players,
+            total = rounds.sumOf { it.score },
+            best = rounds.maxOfOrNull { it.score } ?: 0,
+            isMe = standing.isMe,
+            rounds = rounds,
+        )
+    }
+
+    /** Believable round history that adds up to [total] (and includes [best] when given). */
+    private fun fakeRounds(key: String, total: Int, count: Int, best: Int?, endsAt: Instant = Instant.now()): List<PlayerRound> {
+        val random = java.util.Random(key.hashCode().toLong())
+        val n = count.coerceAtLeast(1)
+        val scores = IntArray(n)
+        var left = total
+        val first = (best ?: (total / n * 1.3).toInt()).coerceIn(0, total)
+        scores[0] = first
+        left -= first
+        for (i in 1 until n) {
+            val fair = if (n - i > 0) left / (n - i) else left
+            val value = if (i == n - 1) left else (fair * (0.6 + random.nextDouble() * 0.8)).toInt().coerceIn(0, minOf(left, first))
+            scores[i] = value
+            left -= value
+        }
+        scores.shuffle(random)
+        var time = endsAt.minusSeconds(60L * (5 + random.nextInt(90)))
+        return scores.mapIndexed { i, score ->
+            PlayerRound(roundId = "$key-$i", score = score, finishedAt = time).also {
+                time = time.minusSeconds(60L * (20 + random.nextInt(600)))
+            }
+        }
+    }
+
+    private fun IntArray.shuffle(random: java.util.Random) {
+        for (i in size - 1 downTo 1) {
+            val j = random.nextInt(i + 1)
+            val tmp = this[i]
+            this[i] = this[j]
+            this[j] = tmp
         }
     }
 
@@ -250,11 +331,12 @@ class MockBackend : AuthRepository, EventRepository, GameRepository, RewardsRepo
         val tenth = all.filterNot { it.isMe }.getOrNull(9)?.score ?: 0
         val above = all.getOrNull(mine.rank - 2)
         return MyEventStats(
-            best = mine.score,
+            best = me.value.record,
             rank = mine.rank,
             roundsPlayed = myRounds,
             pointsToTop10 = if (mine.rank <= 10) 0 else tenth - mine.score + 1,
             pointsToNextRank = above?.let { it.score - mine.score + 1 },
+            total = mine.score,
         )
     }
 
@@ -364,9 +446,9 @@ class MockBackend : AuthRepository, EventRepository, GameRepository, RewardsRepo
     override suspend fun hallOfFame(): List<Champion> {
         latency()
         return listOf(
-            Champion("la_guera_mx", "Copa de Muertos", "nov 2026", 139),
-            Champion("norteño_rapido", "Copa Patria", "sep 2026", 133),
-            Champion("chilango_tap", "Copa de Verano", "jul 2026", 128),
+            Champion("la_guera_mx", "Copa de Muertos", "nov 2026", 139 * TOTAL_FACTOR),
+            Champion("norteño_rapido", "Copa Patria", "sep 2026", 133 * TOTAL_FACTOR),
+            Champion("chilango_tap", "Copa de Verano", "jul 2026", 128 * TOTAL_FACTOR),
         )
     }
 
@@ -406,10 +488,11 @@ class MockBackend : AuthRepository, EventRepository, GameRepository, RewardsRepo
         val before = myStats()
         val previousBest = me.value.record
         myRounds++
-        if (replay.score > previousBest) {
-            me.update { it.copy(record = replay.score) }
-            publishPlayer()
-        }
+        // Like the server: the round's points add to the event total; the best round is kept too.
+        myHistory.add(0, PlayerRound(ticket.roundId, replay.score, Instant.now()))
+        myTotal.update { it + replay.score }
+        me.update { it.copy(record = maxOf(it.record, replay.score)) }
+        publishPlayer()
         val after = myStats()
         return RoundOutcome.Accepted(
             score = replay.score,
@@ -418,6 +501,7 @@ class MockBackend : AuthRepository, EventRepository, GameRepository, RewardsRepo
             rankChange = before.rank - after.rank,
             pointsToNextRank = after.pointsToNextRank,
             verifying = true,
+            total = after.total,
         )
     }
 
@@ -439,4 +523,9 @@ class MockBackend : AuthRepository, EventRepository, GameRepository, RewardsRepo
     }
 
     private suspend fun latency() = delay(DemoSettings.latencyMs)
+
+    private companion object {
+        /** Mock totals: about five rounds' worth of points per player. */
+        const val TOTAL_FACTOR = 5
+    }
 }
