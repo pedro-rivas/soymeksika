@@ -1,0 +1,211 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model (database "soymeksika", Enterprise edition, Native mode)
+// ===============================================================
+//
+// Players sign in with Firebase Auth (Google; phone may come later). Scores, rankings,
+// strikes and bans are written ONLY by trusted server code (Admin SDK / Cloud Functions),
+// which bypasses these rules. The app can never write them.
+//
+// Collection: users
+// Document ID: Firebase Auth uid
+// Fields written by the app (create: all required; update: only notifications, state, updatedAt):
+//   - nickname: string (required, 3-20 chars, letters/digits/underscore) - public name in rankings
+//   - nicknameLower: string (required, == nickname.lower(), immutable) - id of the nicknames doc
+//   - state: string (1-40 chars) or null (required key) - Mexican state, optional for the player
+//   - notifications: bool (required) - wants event push notifications
+//   - ageConfirmed: bool (required, must be true) - player confirmed they are 13+
+//   - rulesAcceptedVersion: int (required, 1-1000, immutable) - version of the rules accepted
+//   - createdAt: timestamp (required, == request.time on create, immutable)
+//   - updatedAt: timestamp (required, == request.time on every write)
+// Fields written only by the server (never by the app):
+//   - record: int, eventsPlayed: int, trophies: int, strikes: int, banned: bool
+// Contains the player's private settings, so only the owner can read it.
+//
+// Collection: nicknames
+// Document ID: nicknameLower (lower-cased nickname)
+// Fields:
+//   - uid: string (required, == owner's uid, immutable) - who holds the nickname
+// Reserves a nickname so it is unique. Created and deleted together with the users doc.
+//
+// Collection: events
+// Document ID: event slug (e.g. "reto-navideno")
+// Fields: written by the server only (name, startsAt, endsAt, status, rewards, ...)
+//
+// Subcollection: events/{eventId}/leaderboard
+// Document ID: player uid
+// Fields: written by the server only (nickname, score, reachedAt, ...). No private data.
+//
+// Collection: rounds
+// Document ID: round id
+// Fields: written and read by the server only (seed, taps, verdict, ...)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // On update: only these keys may differ from the stored document.
+    function changesOnly(fields) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function userPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function nicknamePath(nicknameLower) {
+      return /databases/$(database)/documents/nicknames/$(nicknameLower);
+    }
+
+    // Fields the app writes on users/{uid}.
+    function userClientFields() {
+      return ['nickname', 'nicknameLower', 'state', 'notifications', 'ageConfirmed',
+              'rulesAcceptedVersion', 'createdAt', 'updatedAt'];
+    }
+
+    // Fields only the server writes on users/{uid}.
+    function userServerFields() {
+      return ['record', 'eventsPlayed', 'trophies', 'strikes', 'banned'];
+    }
+
+    // 3-20 letters (any language, e.g. "ñ"), digits or underscore.
+    function isValidNickname(value) {
+      return value is string
+        && value.size() >= 3
+        && value.size() <= 20
+        && value.matches('^[\\p{L}\\p{N}_]+$');
+    }
+
+    // ===============================================================
+    // Domain Validators (used on both create and update)
+    // ===============================================================
+
+    function isValidUser(data) {
+      return data.keys().hasAll(userClientFields())
+        && isValidNickname(data.nickname)
+        && data.nicknameLower is string
+        && data.nicknameLower == data.nickname.lower()
+        && (data.state == null || (data.state is string && data.state.size() >= 1 && data.state.size() <= 40))
+        && data.notifications is bool
+        && data.ageConfirmed == true
+        && data.rulesAcceptedVersion is int
+        && data.rulesAcceptedVersion >= 1
+        && data.rulesAcceptedVersion <= 1000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidNicknameReservation(data, nicknameLower) {
+      return data.keys().hasOnly(['uid'])
+        && data.keys().hasAll(['uid'])
+        && data.uid is string
+        && data.uid == request.auth.uid
+        && isValidNickname(nicknameLower)
+        && nicknameLower == nicknameLower.lower();
+    }
+
+    // ===============================================================
+    // users/{uid}: private profile, owner only
+    // ===============================================================
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+
+      // Created together with its nickname reservation, in one batch/transaction.
+      allow create: if isOwner(userId)
+        && hasRequiredFields(userClientFields())
+        && hasOnlyAllowedFields(userClientFields())
+        && isValidUser(request.resource.data)
+        && request.resource.data.createdAt == request.time
+        && existsAfter(nicknamePath(request.resource.data.nicknameLower))
+        && getAfter(nicknamePath(request.resource.data.nicknameLower)).data.uid == userId;
+
+      // The app may only change notifications, state and updatedAt. Nickname, consent and
+      // every server-owned field (record, strikes, banned, ...) stay as they are.
+      allow update: if isOwner(userId)
+        && hasOnlyAllowedFields(userClientFields().concat(userServerFields()))
+        && isValidUser(request.resource.data)
+        && changesOnly(['notifications', 'state', 'updatedAt'])
+        && areImmutableFieldsUnchanged(['nickname', 'nicknameLower', 'ageConfirmed',
+                                        'rulesAcceptedVersion', 'createdAt'].concat(userServerFields()));
+
+      // Account deletion: the nickname reservation must be deleted in the same batch.
+      allow delete: if isOwner(userId)
+        && !existsAfter(nicknamePath(resource.data.nicknameLower));
+    }
+
+    // ===============================================================
+    // nicknames/{nicknameLower}: unique nickname reservations
+    // ===============================================================
+    match /nicknames/{nicknameLower} {
+      // Availability check reads one name at a time; listing every name is not allowed.
+      allow get: if isAuthenticated();
+
+      // Only together with the caller's own profile that uses exactly this nickname.
+      // A taken name already exists, so "create" fails for anyone else.
+      allow create: if isAuthenticated()
+        && isValidNicknameReservation(request.resource.data, nicknameLower)
+        && existsAfter(userPath(request.auth.uid))
+        && getAfter(userPath(request.auth.uid)).data.nicknameLower == nicknameLower;
+
+      // Reservations never change hands.
+      allow update: if false;
+
+      // Only by its holder, and only while deleting their profile in the same batch,
+      // so a profile never ends up pointing at a released name.
+      allow delete: if isAuthenticated()
+        && resource.data.uid == request.auth.uid
+        && !existsAfter(userPath(request.auth.uid));
+    }
+
+    // ===============================================================
+    // events and their leaderboards: read-only for signed-in players
+    // ===============================================================
+    match /events/{eventId} {
+      allow read: if isAuthenticated();
+      allow write: if false;
+
+      match /leaderboard/{playerId} {
+        allow get: if isAuthenticated();
+        // Ranking pages are bounded so a single query can't pull the whole board.
+        allow list: if isAuthenticated() && request.query.limit <= 100;
+        allow write: if false;
+      }
+    }
+
+    // ===============================================================
+    // rounds: server only
+    // ===============================================================
+    match /rounds/{roundId} {
+      allow read, write: if false;
+    }
+
+    // Everything else is denied by default (no other match blocks).
+  }
+}

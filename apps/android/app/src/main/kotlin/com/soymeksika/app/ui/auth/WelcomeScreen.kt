@@ -63,9 +63,10 @@ class WelcomeViewModel(private val auth: AuthRepository) : ViewModel() {
         if (_state.value.signingIn) return
         _state.update { it.copy(signingIn = true, error = null) }
         viewModelScope.launch {
-            // On success the session moves to NeedsProfile/SignedIn and navigation leaves this screen.
             val error = when (val result = auth.signInWithGoogle()) {
-                GoogleSignInResult.Ok, GoogleSignInResult.Cancelled -> null
+                // Navigation leaves this screen; keep the spinner so the button can't be tapped twice.
+                GoogleSignInResult.Ok -> return@launch
+                GoogleSignInResult.Cancelled -> null
                 GoogleSignInResult.NoAccount -> noAccountMessage
                 is GoogleSignInResult.Failed -> result.message
             }

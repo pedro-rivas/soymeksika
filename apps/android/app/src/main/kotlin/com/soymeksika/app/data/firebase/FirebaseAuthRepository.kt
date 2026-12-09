@@ -37,6 +37,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.tasks.await
 import java.lang.ref.WeakReference
@@ -48,9 +49,9 @@ import kotlin.coroutines.resume
  * Firebase Authentication: Sign in with Google (Credential Manager) is the main way in; phone
  * sign-in (SMS code) is kept for later (BuildConfig.PHONE_SIGN_IN).
  *
- * Only the sign-in is real. The player's profile (nickname, state, notifications) still lives in
- * [MockBackend] and in [LocalProfileStore] until the Next.js API and Supabase exist; then
- * [isNicknameAvailable], [completeProfile] and [deleteAccount] call the API instead.
+ * The player's profile (nickname, state, notifications) lives in Firestore ([FirestoreProfiles]);
+ * [LocalProfileStore] keeps a copy on the phone so the app opens on the right screen instantly.
+ * Game data (events, rankings) is still the mock in [MockBackend].
  */
 class FirebaseAuthRepository(
     context: Context,
@@ -64,12 +65,16 @@ class FirebaseAuthRepository(
     private val auth = FirebaseAuth.getInstance().apply { setLanguageCode("es-419") }
     private val credentials = CredentialManager.create(context)
     private val profiles = LocalProfileStore(context)
+    private val remote = FirestoreProfiles()
     private val scope = CoroutineScope(SupervisorJob())
 
     private val user = MutableStateFlow(auth.currentUser)
 
     /** Bumped when the local profile changes, so [session] recomputes. */
     private val profileVersion = MutableStateFlow(0)
+
+    /** True between Firebase sign-in and the Firestore profile lookup, so setup doesn't flash. */
+    private val resolvingProfile = MutableStateFlow(false)
 
     private var verificationId: String? = null
     private var resendToken: PhoneAuthProvider.ForceResendingToken? = null
@@ -85,13 +90,14 @@ class FirebaseAuthRepository(
         }
     }
 
-    override val session: StateFlow<Session> = combine(user, profileVersion, backend.player) { u, _, _ ->
-        sessionFor(u)
-    }.stateIn(scope, SharingStarted.Eagerly, sessionFor(auth.currentUser))
+    override val session: StateFlow<Session> = combine(user, profileVersion, backend.player, resolvingProfile) { u, _, _, resolving ->
+        sessionFor(u, resolving)
+    }.stateIn(scope, SharingStarted.Eagerly, sessionFor(auth.currentUser, resolving = false))
 
-    private fun sessionFor(u: FirebaseUser?): Session {
+    private fun sessionFor(u: FirebaseUser?, resolving: Boolean): Session {
         if (u == null) return Session.SignedOut
-        val saved = profiles.load(u.uid) ?: return Session.NeedsProfile(u.email ?: u.phoneNumber.orEmpty())
+        val saved = profiles.load(u.uid)
+            ?: return if (resolving) Session.SignedOut else Session.NeedsProfile(u.email ?: u.phoneNumber.orEmpty())
         // Keep the mock leaderboard in sync with the real account.
         backend.applyProfile(saved.nickname, saved.state, saved.notifications, accountLabel(u))
         return Session.SignedIn(backend.currentPlayer())
@@ -109,8 +115,13 @@ class FirebaseAuthRepository(
                 GoogleSignInResult.Failed("No pudimos usar esa cuenta. Intenta con otra.")
             } else {
                 val idToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
-                auth.signInWithCredential(GoogleAuthProvider.getCredential(idToken, null)).await()
-                onSignedIn()
+                resolvingProfile.value = true
+                try {
+                    auth.signInWithCredential(GoogleAuthProvider.getCredential(idToken, null)).await()
+                    onSignedIn()
+                } finally {
+                    resolvingProfile.value = false
+                }
                 GoogleSignInResult.Ok
             }
         } catch (_: GetCredentialCancellationException) {
@@ -153,7 +164,7 @@ class FirebaseAuthRepository(
                 // Instant verification or SMS auto-retrieval: sign in without typing the code.
                 override fun onVerificationCompleted(credential: PhoneAuthCredential) {
                     tracker.event(Events.AUTH_AUTO_VERIFIED)
-                    auth.signInWithCredential(credential).addOnSuccessListener { onSignedIn() }
+                    auth.signInWithCredential(credential).addOnSuccessListener { scope.launch { onSignedIn() } }
                     if (cont.isActive) cont.resume(Result.success(Unit))
                 }
 
@@ -197,14 +208,20 @@ class FirebaseAuthRepository(
         }
     }
 
-    // TODO(backend): GET /api/profile/nickname?value=… against Supabase.
-    override suspend fun isNicknameAvailable(nickname: String): Boolean = backend.isNicknameAvailable(nickname)
+    override suspend fun isNicknameAvailable(nickname: String): Boolean = remote.isNicknameAvailable(nickname)
 
-    // TODO(backend): POST /api/profile with the Firebase ID token; the server writes the Supabase row.
     override suspend fun completeProfile(nickname: String, state: MxState?, notifications: Boolean): Result<Unit> {
         val u = auth.currentUser ?: return Result.failure(IllegalStateException("Tu sesión expiró. Vuelve a entrar."))
-        if (!backend.isNicknameAvailable(nickname)) return Result.failure(IllegalStateException("Ese apodo ya está ocupado."))
-        profiles.save(u.uid, LocalProfileStore.Profile(nickname, state?.label, notifications))
+        val profile = LocalProfileStore.Profile(nickname, state?.label, notifications)
+        try {
+            remote.create(u.uid, profile)
+        } catch (e: FirestoreProfiles.NicknameTakenException) {
+            return Result.failure(e)
+        } catch (e: Exception) {
+            tracker.recordError(e)
+            return Result.failure(IllegalStateException("No pudimos guardar tu perfil. Revisa tu conexión e intenta de nuevo."))
+        }
+        profiles.save(u.uid, profile)
         setEventsPush(notifications)
         tracker.event(Events.SIGN_UP, "method" to method(u), "has_state" to (state != null), "notifications" to notifications)
         profileVersion.value++
@@ -214,16 +231,31 @@ class FirebaseAuthRepository(
     override suspend fun setNotifications(enabled: Boolean) {
         val u = auth.currentUser ?: return
         val saved = profiles.load(u.uid) ?: return
+        runCatching { remote.setNotifications(u.uid, enabled) }.onFailure(tracker::recordError)
         profiles.save(u.uid, saved.copy(notifications = enabled))
         setEventsPush(enabled)
         tracker.event(Events.NOTIFICATIONS_CHANGED, "enabled" to enabled)
         profileVersion.value++
     }
 
-    /** A returning player (profile already on this device) counts as a login, a new one as sign-up later. */
-    private fun onSignedIn() {
+    /**
+     * Right after sign-in: pull the profile from Firestore into the local copy, so a returning
+     * player (even on a new phone) goes straight to Home. A returning player counts as a login;
+     * a new one becomes a sign-up when they finish profile setup.
+     */
+    private suspend fun onSignedIn() {
         val u = auth.currentUser ?: return
-        if (profiles.load(u.uid) != null) tracker.event(Events.LOGIN, "method" to method(u))
+        val saved = try {
+            remote.load(u.uid)
+        } catch (e: Exception) {
+            tracker.recordError(e)
+            null
+        } ?: profiles.load(u.uid)
+        if (saved != null) {
+            profiles.save(u.uid, saved)
+            tracker.event(Events.LOGIN, "method" to method(u))
+        }
+        profileVersion.value++
     }
 
     override suspend fun signOut() {
@@ -243,6 +275,9 @@ class FirebaseAuthRepository(
      */
     override suspend fun deleteAccount() {
         val u = auth.currentUser ?: return
+        profiles.load(u.uid)?.let { saved ->
+            runCatching { remote.delete(u.uid, saved.nickname) }.onFailure(tracker::recordError)
+        }
         profiles.clear(u.uid)
         setEventsPush(false)
         runCatching { u.delete().await() }.onFailure(tracker::recordError)
