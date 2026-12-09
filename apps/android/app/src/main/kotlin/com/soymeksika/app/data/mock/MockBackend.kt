@@ -39,7 +39,7 @@ import java.time.Instant
 import java.util.UUID
 
 /**
- * In-memory stand-in for Clerk and the Next.js API. One instance backs all four repositories
+ * In-memory stand-in for Firebase sign-in and the Next.js API. One instance backs all four repositories
  * so a round you play really moves you up the mock leaderboard.
  */
 class MockBackend : AuthRepository, EventRepository, GameRepository, RewardsRepository {
@@ -131,6 +131,16 @@ class MockBackend : AuthRepository, EventRepository, GameRepository, RewardsRepo
         ),
     )
     private var myRounds = 22
+
+    /** The player's profile and stats, for an auth repository that only owns sign-in. */
+    val player: StateFlow<Player> = me.asStateFlow()
+
+    fun currentPlayer(): Player = me.value
+
+    /** Puts a real account's profile on the mock player (used with Firebase sign-in). */
+    fun applyProfile(nickname: String, state: String?, notifications: Boolean, phoneMasked: String) {
+        me.update { it.copy(nickname = nickname, state = state, notificationsOn = notifications, phoneMasked = phoneMasked) }
+    }
 
     /** Official rounds the player may start without an ad (one free per day, +1 per rewarded ad). */
     private val credits = MutableStateFlow(1)

@@ -11,7 +11,7 @@
  *  - Confirmar con el abogado la autoridad de protección de datos vigente y
  *    los plazos de respuesta ARCO conforme a la ley aplicable.
  *  - Confirmar plazos reales de conservación y la región de los servidores
- *    de cada proveedor (Clerk, Supabase, Vercel, Upstash, Google).
+ *    de cada proveedor (Firebase/Google, Supabase, Vercel, Upstash).
  *  - Quitar el aviso de "borrador" y el `robots: noindex` de los metadatos.
  */
 import type { Metadata } from "next";
@@ -290,10 +290,11 @@ export default function PrivacidadPage() {
               </thead>
               <tbody className="divide-y divide-zinc-100 align-top">
                 <tr>
-                  <td className="px-3 py-2 font-medium text-zinc-900">Clerk</td>
+                  <td className="px-3 py-2 font-medium text-zinc-900">Google (Firebase Authentication)</td>
                   <td className="px-3 py-2">
                     Inicio de sesión con número de teléfono y envío de códigos
-                    de verificación.
+                    de verificación por SMS. Google también usa tu número para
+                    prevenir spam y abuso en sus servicios.
                   </td>
                 </tr>
                 <tr>

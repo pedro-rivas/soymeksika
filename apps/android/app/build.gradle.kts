@@ -6,6 +6,11 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+// Firebase phone sign-in turns on when app/google-services.json is present (it is not in git).
+// Without it the app runs on the mock backend, so it still builds and demos anywhere.
+val firebaseConfigured = file("google-services.json").exists()
+if (firebaseConfigured) apply(plugin = libs.plugins.google.services.get().pluginId)
+
 android {
     namespace = "com.soymeksika.app"
     compileSdk = 37
@@ -16,6 +21,8 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
+
+        buildConfigField("boolean", "FIREBASE_AUTH", firebaseConfigured.toString())
     }
 
     buildTypes {
@@ -52,6 +59,9 @@ dependencies {
     implementation(libs.androidx.navigation3.runtime)
     implementation(libs.androidx.navigation3.ui)
     implementation(libs.kotlinx.serialization.json)
+    implementation(libs.kotlinx.coroutines.play.services)
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.auth)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.graphics)

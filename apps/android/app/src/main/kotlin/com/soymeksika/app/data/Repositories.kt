@@ -18,12 +18,12 @@ import kotlinx.coroutines.flow.StateFlow
 
 /**
  * The screens only talk to these interfaces. Today they are backed by the mocks in
- * data/mock; the real versions call Clerk and the Next.js API (/api/...).
+ * data/mock; sign-in is Firebase phone auth (data/firebase) when configured, and the rest will call the Next.js API (/api/...).
  */
 interface AuthRepository {
     val session: StateFlow<Session>
 
-    /** Sends the SMS code (Clerk phone OTP). [phone] is 10 digits, without +52. */
+    /** Sends the SMS code (Firebase phone auth). [phone] is 10 digits, without +52. */
     suspend fun sendCode(phone: String): Result<Unit>
 
     suspend fun verifyCode(code: String): VerifyResult
