@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Home (2a live, 2b upcoming, 2c empty) -->
+    <string name="home_nickname">\@%1$s</string>
+    <string name="home_live_badge">EN VIVO</string>
+    <string name="home_live_ends_in_days">Termina en %1$dd %2$02dh %3$02dm</string>
+    <string name="home_live_ends_in_hours">Termina en %1$02dh %2$02dm %3$02ds</string>
+    <string name="home_live_ended">El evento ya cerró</string>
+    <string name="home_event_open">Ver detalles del evento</string>
+    <string name="home_stat_best">TU MEJOR</string>
+    <string name="home_stat_rank">LUGAR</string>
+    <string name="home_stat_rank_value">#%1$d</string>
+    <string name="home_stat_to_top10">PARA TOP 10</string>
+    <string name="home_stat_to_top10_value">+%1$d</string>
+    <string name="home_stat_in_top10">TOP 10</string>
+    <string name="home_stat_in_top10_value">¡Ya!</string>
+    <string name="home_stat_in_top10_cd">Ya estás en el top 10</string>
+    <plurals name="home_play_free">
+        <item quantity="one">Jugar · %1$d partida gratis</item>
+        <item quantity="many">Jugar · %1$d partidas gratis</item>
+        <item quantity="other">Jugar · %1$d partidas gratis</item>
+    </plurals>
+    <string name="home_play_ad">Jugar · ver anuncio</string>
+    <string name="home_top_title">Top del evento</string>
+    <string name="home_top_see_all">Ver ranking</string>
+
+    <string name="home_upcoming_badge">PRÓXIMO EVENTO</string>
+    <string name="home_upcoming_starts_in">Empieza en</string>
+    <string name="home_countdown_days">DÍAS</string>
+    <string name="home_countdown_hours">HRS</string>
+    <string name="home_countdown_minutes">MIN</string>
+    <string name="home_countdown_seconds">SEG</string>
+    <string name="home_countdown_cd">Empieza en %1$s, %2$s y %3$s</string>
+    <plurals name="home_countdown_cd_days">
+        <item quantity="one">%1$d día</item>
+        <item quantity="many">%1$d días</item>
+        <item quantity="other">%1$d días</item>
+    </plurals>
+    <plurals name="home_countdown_cd_hours">
+        <item quantity="one">%1$d hora</item>
+        <item quantity="many">%1$d horas</item>
+        <item quantity="other">%1$d horas</item>
+    </plurals>
+    <plurals name="home_countdown_cd_minutes">
+        <item quantity="one">%1$d minuto</item>
+        <item quantity="many">%1$d minutos</item>
+        <item quantity="other">%1$d minutos</item>
+    </plurals>
+    <string name="home_remind_me">Avísame cuando empiece</string>
+    <string name="home_remind_me_on">Te avisaremos cuando empiece</string>
+    <string name="home_practice_title">Modo práctica</string>
+    <string name="home_practice_body">Calienta los dedos. No cuenta para el ranking.</string>
+    <string name="home_practice_action">Practicar</string>
+    <string name="home_last_event_title">Último evento</string>
+    <string name="home_last_event_result">Terminaste #%1$d · Ver ganadores</string>
+    <string name="home_last_event_winners">Ver ganadores</string>
+
+    <string name="home_empty_title">No hay eventos por ahora</string>
+    <string name="home_empty_body">Te avisamos en cuanto anunciemos el siguiente. Mientras, practica para llegar en forma.</string>
+    <string name="home_empty_practice">Modo práctica</string>
+    <string name="home_empty_notifications">Activar notificaciones</string>
+    <string name="home_empty_notifications_on">Notificaciones activadas</string>
+
+    <!-- Event detail (2d) -->
+    <string name="event_detail_title">Evento</string>
+    <string name="event_detail_dates">%1$s → %2$s (CDMX)</string>
+    <string name="event_detail_dates_cd">Del %1$s al %2$s, hora del centro de México</string>
+    <string name="event_detail_rewards">RECOMPENSAS</string>
+    <string name="event_detail_reward_first">1er lugar</string>
+    <string name="event_detail_reward_first_value">Corona + Salón de la fama</string>
+    <string name="event_detail_reward_podium">2º y 3er lugar</string>
+    <string name="event_detail_reward_podium_value">Trofeo plata / bronce</string>
+    <string name="event_detail_reward_top10">4º – 10º lugar</string>
+    <string name="event_detail_reward_top10_value">Insignia Top 10</string>
+    <string name="event_detail_reward_everyone">Participantes</string>
+    <string name="event_detail_reward_everyone_value">Insignia del evento</string>
+    <string name="event_detail_rewards_note">Recompensas digitales en tu perfil. No tienen valor monetario.</string>
+    <string name="event_detail_how_to">CÓMO SE JUEGA</string>
+    <string-array name="event_detail_steps">
+        <item>Cada partida dura 60 segundos. Cada toque al botón = 1 punto.</item>
+        <item>El botón empieza a moverse y se hace más chico. Fallar no resta.</item>
+        <item>Cuenta tu mejor partida del evento. Juega otra vez viendo un anuncio.</item>
+        <item>Empates: gana quien logró el puntaje primero.</item>
+    </string-array>
+    <string name="event_detail_rules">Leer reglas completas</string>
+    <string name="event_detail_play">Jugar ahora</string>
+    <string name="event_detail_starts_on">Empieza el %1$s</string>
+    <string name="event_detail_ended">Este evento ya terminó</string>
+</resources>

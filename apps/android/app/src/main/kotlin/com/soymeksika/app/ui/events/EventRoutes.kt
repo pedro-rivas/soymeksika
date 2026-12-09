@@ -1,10 +1,13 @@
 package com.soymeksika.app.ui.events
 
 import androidx.compose.runtime.Composable
-import com.soymeksika.app.ui.components.PlaceholderScreen
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.soymeksika.app.appContainer
 
-// Stubs: replaced by home (2a–2c) and event detail (2d).
-
+/** Home tab: live event, next event or nothing scheduled (2a–2c). */
 @Composable
 fun HomeRoute(
     onPlay: (eventId: String) -> Unit,
@@ -12,14 +15,34 @@ fun HomeRoute(
     onOpenEvent: (eventId: String) -> Unit,
     onOpenLeaderboard: (eventId: String) -> Unit,
     onOpenEventResults: (eventId: String) -> Unit,
-) = PlaceholderScreen(
-    "2a · Home",
-    "Jugar" to { onPlay("reto-navideno") },
-    "Práctica" to onPractice,
-    "Evento" to { onOpenEvent("reto-navideno") },
-    "Resultados" to { onOpenEventResults("reto-navideno") },
-)
+) {
+    val container = LocalContext.current.appContainer
+    val viewModel = viewModel { HomeViewModel(container.events, container.auth) }
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    HomeScreen(
+        state = state,
+        onPlay = onPlay,
+        onPractice = onPractice,
+        onOpenEvent = onOpenEvent,
+        onOpenLeaderboard = onOpenLeaderboard,
+        onOpenEventResults = onOpenEventResults,
+        onToggleRemindMe = viewModel::toggleRemindMe,
+        onEnableNotifications = viewModel::enableNotifications,
+        onRetry = viewModel::retry,
+    )
+}
 
+/** Event detail (2d). The NavDisplay scopes the view model to this back stack entry. */
 @Composable
-fun EventDetailRoute(eventId: String, onBack: () -> Unit, onPlay: () -> Unit, onOpenRules: () -> Unit) =
-    PlaceholderScreen("2d · Event $eventId", "Jugar" to onPlay)
+fun EventDetailRoute(eventId: String, onBack: () -> Unit, onPlay: () -> Unit, onOpenRules: () -> Unit) {
+    val container = LocalContext.current.appContainer
+    val viewModel = viewModel { EventDetailViewModel(eventId, container.events) }
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    EventDetailScreen(
+        state = state,
+        onBack = onBack,
+        onPlay = onPlay,
+        onOpenRules = onOpenRules,
+        onRetry = viewModel::retry,
+    )
+}
