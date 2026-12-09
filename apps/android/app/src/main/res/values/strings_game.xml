@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Round: starting and countdown (3a) -->
+    <string name="game_header_ranked">%1$s · Partida oficial</string>
+    <string name="game_header_ranked_generic">Partida oficial</string>
+    <string name="game_header_practice">Modo práctica · no cuenta para el ranking</string>
+    <string name="game_best">Mejor: %1$d</string>
+    <string name="game_get_ready">PREPÁRATE</string>
+    <string name="game_go">¡Ya!</string>
+    <string name="game_ready_hint">Toca el botón rosa todas las veces que puedas. Después de 10 s empieza a moverse.</string>
+    <string name="game_server_note">La partida empieza cuando el servidor confirma tu turno. No cierres la app durante la partida.</string>
+    <string name="game_start_error">No pudimos iniciar la partida. Revisa tu conexión e intenta de nuevo.</string>
+
+    <!-- Round: playing (3b, 3c) -->
+    <string name="game_time_label">TIEMPO</string>
+    <string name="game_points_label">PUNTOS</string>
+    <string name="game_time">%1$d:%2$02d</string>
+    <string name="game_level_1">Nivel 1 · quieto</string>
+    <string name="game_level_2">Nivel 2 · se mueve al tocar</string>
+    <string name="game_level_3">Nivel 3 · salta solo</string>
+    <string name="game_level_4">Nivel 4 · turbo</string>
+    <string name="game_new_record">¡Nuevo récord personal!</string>
+    <string name="game_button_label">TAP</string>
+    <string name="game_plus_one">+1</string>
+    <string name="cd_play_field">Campo de juego. Toca el botón rosa para sumar puntos.</string>
+    <string name="game_submitting">Verificando partida…</string>
+
+    <!-- Back during a round -->
+    <string name="exit_title">¿Salir de la partida?</string>
+    <string name="exit_body">Esta partida no contará y el tiempo sigue corriendo.</string>
+    <string name="exit_confirm">Salir</string>
+    <string name="exit_dismiss">Seguir jugando</string>
+
+    <!-- Time up (3d) -->
+    <string name="timeup_title">¡SE ACABÓ EL TIEMPO!</string>
+    <plurals name="timeup_points_unit">
+        <item quantity="one">punto</item>
+        <item quantity="many">puntos</item>
+        <item quantity="other">puntos</item>
+    </plurals>
+    <string name="timeup_record">Récord personal · antes %1$d</string>
+    <string name="timeup_rank_label">LUGAR EN EL EVENTO</string>
+    <string name="timeup_rank">#%1$d</string>
+    <string name="timeup_rank_up">↑%1$d</string>
+    <string name="timeup_rank_down">↓%1$d</string>
+    <plurals name="cd_rank_up">
+        <item quantity="one">subiste %1$d lugar</item>
+        <item quantity="many">subiste %1$d lugares</item>
+        <item quantity="other">subiste %1$d lugares</item>
+    </plurals>
+    <plurals name="cd_rank_down">
+        <item quantity="one">bajaste %1$d lugar</item>
+        <item quantity="many">bajaste %1$d lugares</item>
+        <item quantity="other">bajaste %1$d lugares</item>
+    </plurals>
+    <string name="timeup_next_rank_label">PARA EL #%1$d</string>
+    <string name="timeup_next_rank_points">+%1$d</string>
+    <string name="timeup_verifying">Puntaje verificándose… aparece en el ranking en segundos.</string>
+    <string name="timeup_watch_ad">Ver anuncio y jugar otra vez</string>
+    <string name="timeup_ranking">Ranking</string>
+    <string name="timeup_share">Compartir</string>
+    <string name="timeup_home">Volver al inicio</string>
+    <string name="timeup_practice_again">Practicar otra vez</string>
+    <plurals name="game_share_text">
+        <item quantity="one">Hice %1$d punto en SoyMeksika 🇲🇽 ¿Me ganas?</item>
+        <item quantity="many">Hice %1$d puntos en SoyMeksika 🇲🇽 ¿Me ganas?</item>
+        <item quantity="other">Hice %1$d puntos en SoyMeksika 🇲🇽 ¿Me ganas?</item>
+    </plurals>
+
+    <!-- Rewarded ad playing (3e) -->
+    <string name="ad_reward_in">Recompensa en %1$d s</string>
+    <string name="cd_ad_close">Cerrar anuncio sin recompensa</string>
+    <string name="ad_loading">Cargando anuncio…</string>
+    <string name="ad_reward_prefix">Al terminar:</string>
+    <string name="ad_reward_value">1 partida extra</string>
+
+    <!-- Rewarded ad unavailable (3f) -->
+    <string name="ad_nofill_title">No hay anuncio disponible ahora</string>
+    <string name="ad_nofill_body">A veces no hay anuncios para tu zona. Reintentamos solos; tu lugar en el ranking no cambia.</string>
+    <string name="ad_nofill_next">Nuevo intento en %1$d:%2$02d</string>
+    <string name="ad_nofill_ready">Ya puedes reintentar</string>
+    <string name="ad_closed_title">Cerraste el anuncio antes</string>
+    <string name="ad_closed_body">Sin recompensa esta vez: el anuncio tiene que terminar para darte la partida extra.</string>
+    <string name="ad_try_again">Intenta otra vez</string>
+    <string name="ad_limit_title">Llegaste al límite de anuncios de hoy</string>
+    <string name="ad_limit_body">Mañana puedes ver más anuncios para jugar otra vez. Tu lugar en el ranking no cambia.</string>
+    <string name="ad_limit_next">Vuelve mañana · %1$d:%2$02d:%3$02d</string>
+
+    <!-- Round rejected by anti-cheat (5b) -->
+    <string name="rejected_title">Esta partida no cuenta</string>
+    <string name="rejected_body">Detectamos un patrón de toques que no parece humano. El puntaje de %1$d no se agregó al ranking.</string>
+    <string name="rejected_checks_title">QUÉ REVISAMOS</string>
+    <string name="rejected_check_1">Más toques por segundo de lo humanamente posible</string>
+    <string name="rejected_check_2">Intervalos entre toques demasiado regulares</string>
+    <string name="rejected_check_3">Toques donde el botón no estaba</string>
+    <string name="rejected_check_4">Dispositivo o app modificados (Play Integrity)</string>
+    <!-- Quantity is the maximum number of warnings (%2$d). -->
+    <plurals name="rejected_strike">
+        <item quantity="one">Aviso %1$d de %2$d. Con %2$d aviso la cuenta queda fuera del ranking del evento.</item>
+        <item quantity="many">Aviso %1$d de %2$d. Con %2$d avisos la cuenta queda fuera del ranking del evento.</item>
+        <item quantity="other">Aviso %1$d de %2$d. Con %2$d avisos la cuenta queda fuera del ranking del evento.</item>
+    </plurals>
+    <string name="rejected_ok">Entendido</string>
+    <string name="rejected_appeal">Creo que es un error · Apelar</string>
+    <string name="rejected_appeal_subject">Apelación de partida %1$s</string>
+    <string name="rejected_no_mail_app">No encontramos una app de correo. Escríbenos a hola@soymeksika.com</string>
+
+    <!-- Round finished offline (5c) -->
+    <string name="offline_title">Se perdió la conexión</string>
+    <plurals name="offline_body">
+        <item quantity="one">Tu partida terminó con %1$d punto. La guardamos en el teléfono y la enviamos en cuanto vuelva el internet.</item>
+        <item quantity="many">Tu partida terminó con %1$d puntos. La guardamos en el teléfono y la enviamos en cuanto vuelva el internet.</item>
+        <item quantity="other">Tu partida terminó con %1$d puntos. La guardamos en el teléfono y la enviamos en cuanto vuelva el internet.</item>
+    </plurals>
+    <string name="offline_retrying">Reintentando envío…</string>
+    <string name="offline_valid">Válida hasta 10 min después de terminar</string>
+    <string name="offline_rules_title">REGLAS DE ESTE CASO</string>
+    <string name="offline_rule_1">Si se corta &lt;b>a mitad&lt;/b> de la partida, se pierde (para que nadie se desconecte a propósito).</string>
+    <string name="offline_rule_2">Si se corta &lt;b>al final&lt;/b>, el resultado firmado se envía después.</string>
+    <string name="offline_rule_3">Si el evento cierra mientras estás sin conexión, solo cuentan partidas iniciadas antes del cierre.</string>
+    <string name="offline_retry_now">Reintentar ahora</string>
+</resources>
