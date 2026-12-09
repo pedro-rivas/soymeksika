@@ -3,6 +3,7 @@ package com.soymeksika.app.ui.game
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,7 +23,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -35,6 +39,8 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
@@ -64,13 +70,22 @@ import com.soymeksika.app.ui.theme.Display
 import com.soymeksika.app.ui.theme.LocalSoyColors
 import com.soymeksika.game.GameRules
 import com.soymeksika.game.Phase
+import kotlinx.coroutines.delay
+import kotlin.math.PI
+import kotlin.math.sin
 
 /** Play field background, a shade between ground and surface. */
 internal val FieldColor = Color(0xFF1A1524)
 
 private const val FIELD_ASPECT = (GameRules.FIELD_W / GameRules.FIELD_H).toFloat()
 private const val DANGER_MS = 10_000.0
-private const val POP_MS = 600L
+private const val NUMBER_MS = 600L
+private const val RIPPLE_MS = 450L
+private const val SQUASH_MS = 120L
+private const val SHAKE_MS = 100L
+private const val MISS_TINT_MS = 150L
+private const val STREAK_BADGE_FROM = 10
+private const val TIME_UP_HOLD_MS = 300L
 
 /** Button label size relative to the button diameter, as in the design (22 px on 150 px). */
 private const val LABEL_RATIO = 0.147f
@@ -197,6 +212,8 @@ internal fun PlayScreen(
     best: Int,
     onTap: (uptimeMs: Long, x: Double, y: Double) -> Unit,
     modifier: Modifier = Modifier,
+    showNumbers: Boolean = true,
+    shakeOnMiss: Boolean = false,
 ) {
     Column(
         modifier
@@ -211,7 +228,10 @@ internal fun PlayScreen(
                 .fillMaxWidth(),
             contentAlignment = Alignment.Center,
         ) {
-            PlayField(clock, onTap, Modifier.aspectRatio(FIELD_ASPECT))
+            Box(Modifier.aspectRatio(FIELD_ASPECT)) {
+                PlayField(clock, onTap, showNumbers, shakeOnMiss, Modifier.fillMaxSize())
+                StreakBadge(clock, Modifier.align(Alignment.TopStart).padding(12.dp))
+            }
         }
     }
 }
@@ -228,7 +248,7 @@ private fun Hud(clock: RoundClock, best: Int) {
             }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp), horizontalAlignment = Alignment.End) {
                 Text(stringResource(R.string.game_points_label), style = label, color = colors.muted)
-                Text("${clock.score}", style = HudNumber, color = colors.text)
+                ScoreText(clock)
             }
         }
         TimeBar(clock)
@@ -250,6 +270,39 @@ private fun TimeLeft(clock: RoundClock) {
         stringResource(R.string.game_time, seconds / 60, seconds % 60),
         style = HudNumber,
         color = if (seconds <= 10) colors.danger else colors.gold,
+        // Last 10 s: a beat on every second (read in the layer phase, not composition).
+        modifier = Modifier.graphicsLayer {
+            val left = GameRules.ROUND_MS.toLong() - clock.elapsedMs
+            val s = if (left in 1..10_000) 1f + 0.18f * (1f - (1_000 - left % 1_000) / 250f).coerceIn(0f, 1f) else 1f
+            scaleX = s
+            scaleY = s
+            transformOrigin = TransformOrigin(0f, 1f)
+        },
+    )
+}
+
+/** Turns red for 150 ms after a miss. Recomposes only when the score or the tint changes. */
+@Composable
+private fun ScoreText(clock: RoundClock) {
+    val colors = LocalSoyColors.current
+    val tinted by remember(clock) { derivedStateOf { clock.elapsedMs - clock.lastMissMs < MISS_TINT_MS } }
+    Text("${clock.score}", style = HudNumber, color = if (tinted) colors.danger else colors.text)
+}
+
+/** "Racha ×N" from 10 hits in a row. Visual only: streaks never add points. */
+@Composable
+private fun StreakBadge(clock: RoundClock, modifier: Modifier = Modifier) {
+    val colors = LocalSoyColors.current
+    val streak = clock.streak
+    if (streak < STREAK_BADGE_FROM) return
+    Text(
+        stringResource(R.string.game_streak, streak),
+        modifier = modifier
+            .background(colors.gold.copy(alpha = 0.14f), RoundedCornerShape(999.dp))
+            .border(1.5.dp, colors.gold.copy(alpha = 0.5f), RoundedCornerShape(999.dp))
+            .padding(horizontal = 12.dp, vertical = 5.dp),
+        style = TextStyle(fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 18.sp),
+        color = colors.gold,
     )
 }
 
@@ -305,16 +358,30 @@ private fun BestOrRecord(clock: RoundClock, best: Int) {
  * the draw pass: text is measured once per size and scaled, the trail path is rewound and reused.
  */
 @Composable
-private fun PlayField(clock: RoundClock, onTap: (Long, Double, Double) -> Unit, modifier: Modifier = Modifier) {
+private fun PlayField(
+    clock: RoundClock,
+    onTap: (Long, Double, Double) -> Unit,
+    showNumbers: Boolean,
+    shakeOnMiss: Boolean,
+    modifier: Modifier = Modifier,
+) {
     val colors = LocalSoyColors.current
     val measurer = rememberTextMeasurer()
     val label = stringResource(R.string.game_button_label)
     val plusOne = stringResource(R.string.game_plus_one)
+    val minusOne = stringResource(R.string.game_minus_one)
     val description = stringResource(R.string.cd_play_field)
     val currentOnTap by rememberUpdatedState(onTap)
 
     Box(
         modifier
+            // Optional 3 dp shake on a miss (Perfil → Sonido y vibración), in the layer phase.
+            .graphicsLayer {
+                if (shakeOnMiss) {
+                    val age = clock.elapsedMs - clock.lastMissMs
+                    translationX = if (age in 0 until SHAKE_MS) sin(age / SHAKE_MS.toFloat() * 4 * PI.toFloat()) * 3.dp.toPx() else 0f
+                }
+            }
             .clip(RoundedCornerShape(24.dp))
             .semantics { contentDescription = description }
             .pointerInput(clock) {
@@ -348,13 +415,19 @@ private fun PlayField(clock: RoundClock, onTap: (Long, Double, Double) -> Unit, 
                         fontSize = (fullRadius * 2 * LABEL_RATIO).toSp(),
                     ),
                 )
-                val popText = measurer.measure(
-                    plusOne,
-                    TextStyle(color = colors.green, fontWeight = FontWeight.Bold, fontSize = 18.sp),
-                )
-                val popRise = 28.dp.toPx()
-                val popGap = 6.dp.toPx()
+                val numberStyle = TextStyle(fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 22.sp)
+                val plusText = measurer.measure(plusOne, numberStyle.copy(color = colors.gold))
+                val plusBigText = measurer.measure(plusOne, numberStyle.copy(color = colors.gold, fontSize = 28.sp))
+                val minusText = measurer.measure(minusOne, numberStyle.copy(color = colors.danger))
+                val rise = 40.dp.toPx()
+                val drop = 30.dp.toPx()
+                val lift = 18.dp.toPx()
+                val rippleMax = 28.dp.toPx()
+                val rippleStroke = Stroke(3.dp.toPx())
+                val vignette = Stroke(6.dp.toPx())
                 val glow = colors.rosa.copy(alpha = 0.2f)
+                val streakGlow = colors.gold.copy(alpha = 0.16f)
+                val jitter = 10.dp.toPx()
 
                 onDrawBehind {
                     val now = clock.elapsedMs // per-frame state, read in draw only
@@ -396,26 +469,72 @@ private fun PlayField(clock: RoundClock, onTap: (Long, Double, Double) -> Unit, 
                     }
 
                     val center = Offset(cx, cy)
-                    drawCircle(glow, radius * 1.1f, center)
-                    drawCircle(colors.rosa, radius, center)
-                    scale(radius / fullRadius, center) {
+                    // Button pop: squashes to 0.9 on a hit and springs back over 120 ms.
+                    val hitAge = (now - clock.lastHitMs).coerceAtLeast(0L)
+                    val pop = if (hitAge < SQUASH_MS) 0.9f + 0.1f * (hitAge / SQUASH_MS.toFloat()) else 1f
+                    if (clock.streak >= STREAK_BADGE_FROM) drawCircle(streakGlow, radius * 1.18f * pop, center)
+                    drawCircle(glow, radius * 1.1f * pop, center)
+                    drawCircle(colors.rosa, radius * pop, center)
+                    scale(radius * pop / fullRadius, center) {
                         drawText(
                             labelText,
                             topLeft = Offset(cx - labelText.size.width / 2f, cy - labelText.size.height / 2f),
                         )
                     }
 
-                    val age = (now - clock.lastHitMs).coerceAtLeast(0L)
-                    if (age < POP_MS) {
-                        val p = age / POP_MS.toFloat()
-                        drawText(
-                            popText,
-                            topLeft = Offset(
-                                clock.lastHitX.toFloat() * ppu + popGap,
-                                clock.lastHitY.toFloat() * ppu - popText.size.height - popGap - popRise * p,
-                            ),
-                            alpha = 1f - p,
+                    // Last 10 s: a red edge that pulses once per second.
+                    val left = GameRules.ROUND_MS - t
+                    if (left in 1.0..DANGER_MS) {
+                        val beat = 1f - ((1_000 - left % 1_000) / 1_000f).toFloat()
+                        drawRoundRect(
+                            colors.danger.copy(alpha = 0.35f * beat),
+                            topLeft = Offset(3.dp.toPx(), 3.dp.toPx()),
+                            size = Size(size.width - 6.dp.toPx(), size.height - 6.dp.toPx()),
+                            cornerRadius = corner,
+                            style = vignette,
                         )
+                    }
+
+                    // Ripples and floating numbers for recent taps.
+                    val fb = clock.feedback
+                    for (k in 0 until TapFeedback.CAPACITY) {
+                        val age = now - fb.timeMs[k]
+                        if (age < 0 || age >= NUMBER_MS) continue
+                        val x = fb.x[k].toFloat() * ppu
+                        val y = fb.y[k].toFloat() * ppu
+                        val p = age / NUMBER_MS.toFloat()
+                        val hit = fb.hit[k]
+                        // Fixed per-slot sideways offset so quick numbers don't stack on each other.
+                        val dx = ((k % 3) - 1) * jitter
+                        if (age < RIPPLE_MS) {
+                            val rp = age / RIPPLE_MS.toFloat()
+                            drawCircle(
+                                (if (hit) colors.rosaLight else colors.danger).copy(alpha = 0.9f * (1f - rp)),
+                                radius = rippleMax * (0.3f + 0.7f * rp),
+                                center = Offset(x, y),
+                                style = rippleStroke,
+                            )
+                        }
+                        if (!showNumbers) continue
+                        // Fade out over the last 40%.
+                        val alpha = if (p < 0.6f) 1f else 1f - (p - 0.6f) / 0.4f
+                        if (hit) {
+                            val text = if (fb.streak[k] >= STREAK_BADGE_FROM) plusBigText else plusText
+                            drawText(
+                                text,
+                                topLeft = Offset(x + dx - text.size.width / 2f, y - lift - text.size.height - rise * p),
+                                alpha = alpha,
+                            )
+                        } else {
+                            // −1 starts above the finger (clear of the red ripple), wobbles, then drops
+                            // past it: reads as a loss, never as a reward.
+                            val wobble = if (p < 0.3f) sin(p / 0.3f * 2 * PI.toFloat()) * 4.dp.toPx() else 0f
+                            drawText(
+                                minusText,
+                                topLeft = Offset(x + dx - minusText.size.width / 2f + wobble, y - lift - minusText.size.height + drop * p * p),
+                                alpha = alpha,
+                            )
+                        }
                     }
                 }
             },
@@ -427,6 +546,23 @@ private fun PlayField(clock: RoundClock, onTap: (Long, Double, Double) -> Unit, 
 @Composable
 internal fun SubmittingScreen(modifier: Modifier = Modifier) {
     val colors = LocalSoyColors.current
+    // "¡Tiempo!" holds for 300 ms (the whistle), then the verifying spinner.
+    var timeUp by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) {
+        delay(TIME_UP_HOLD_MS)
+        timeUp = false
+    }
+    if (timeUp) {
+        Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text(
+                stringResource(R.string.game_time_up),
+                style = TextStyle(fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 64.sp),
+                color = colors.gold,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
+        return
+    }
     Column(
         modifier
             .fillMaxSize()
@@ -501,9 +637,10 @@ private fun PlayingLatePreview() {
     val clock = RoundClock("preview").apply {
         advanceTo(52_000)
         score = 112
-        lastHitMs = 51_800
-        lastHitX = 520.0
-        lastHitY = 640.0
+        streak = 14
+        lastHitMs = 51_900
+        feedback.add(51_800, 520.0, 640.0, hit = true, streak = 13)
+        feedback.add(51_850, 200.0, 300.0, hit = false, streak = 0)
     }
     SoyPreview { PlayScreen(clock, best = 87, onTap = { _, _, _ -> }) }
 }

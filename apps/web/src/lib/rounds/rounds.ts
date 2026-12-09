@@ -145,8 +145,8 @@ export async function finishRound(db: Firestore, uid: string, data: unknown, now
     const base = { finishedAt: now, hits: replay.hits, misses: replay.misses, tapCount: taps.length, peakTapsPerSecond: replay.peakTapsPerSecond };
 
     if (eventId === null) {
-      tx.update(roundRef, { ...base, status: 'finished', score: replay.hits });
-      return { kind: 'practice' as const, score: replay.hits };
+      tx.update(roundRef, { ...base, status: 'finished', score: replay.score });
+      return { kind: 'practice' as const, score: replay.score };
     }
 
     const userRef = users(db).doc(uid);

@@ -50,13 +50,28 @@ class GameRulesTest {
     }
 
     @Test
-    fun missesDoNotScore() {
+    fun aMissCostsAPointAndTheScoreNeverDropsBelowZero() {
         val result = GameRules.replayRound(
             "miss",
-            listOf(Tap(1000.0, FIELD_W / 2, FIELD_H / 2), Tap(1300.0, 5.0, 5.0)),
+            listOf(
+                Tap(400.0, 5.0, 5.0), // miss at 0: stays 0
+                Tap(700.0, FIELD_W / 2, FIELD_H / 2), // 1
+                Tap(1000.0, FIELD_W / 2, FIELD_H / 2), // 2
+                Tap(1300.0, 5.0, 5.0), // 1
+            ),
         )
         assertEquals(1, result.score)
-        assertEquals(1, result.misses)
+        assertEquals(2, result.hits)
+        assertEquals(2, result.misses)
+    }
+
+    @Test
+    fun tapsJustOutsideTheCircleStillCount() {
+        val r = GameRules.SIZE_START / 2
+        val near = GameRules.replayRound("tol", listOf(Tap(500.0, FIELD_W / 2 + r + GameRules.HIT_TOLERANCE - 1, FIELD_H / 2)))
+        val far = GameRules.replayRound("tol", listOf(Tap(500.0, FIELD_W / 2 + r + GameRules.HIT_TOLERANCE + 1, FIELD_H / 2)))
+        assertEquals(1, near.hits)
+        assertEquals(1, far.misses)
     }
 
     @Test

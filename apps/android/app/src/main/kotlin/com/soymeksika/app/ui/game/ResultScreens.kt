@@ -1,5 +1,15 @@
 package com.soymeksika.app.ui.game
 
+import kotlinx.coroutines.launch
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -64,6 +74,7 @@ private val TileNumber = TextStyle(fontFamily = Display, fontWeight = FontWeight
 @Composable
 internal fun TimeUpScreen(
     outcome: RoundOutcome.Accepted,
+    stats: RoundStats,
     onWatchAd: () -> Unit,
     onOpenLeaderboard: () -> Unit,
     onShare: () -> Unit,
@@ -74,7 +85,8 @@ internal fun TimeUpScreen(
     ResultLayout(
         modifier = modifier,
         content = {
-            TimeUpScore(outcome.score)
+            TimeUpScore(outcome.score, celebrate = outcome.isNewRecord)
+            StatsRow(stats)
             if (outcome.isNewRecord) RecordChip(outcome.previousBest)
             // Every round adds to the event total, which is what the ranking uses.
             Text(
@@ -125,7 +137,7 @@ internal fun TimeUpScreen(
 
 /** Time up in practice mode: no ranking, play again for free. */
 @Composable
-internal fun PracticeTimeUpScreen(score: Int, onPlayAgain: () -> Unit, onExit: () -> Unit, modifier: Modifier = Modifier) {
+internal fun PracticeTimeUpScreen(score: Int, stats: RoundStats, onPlayAgain: () -> Unit, onExit: () -> Unit, modifier: Modifier = Modifier) {
     val colors = LocalSoyColors.current
     ResultLayout(
         modifier = modifier,
@@ -140,6 +152,7 @@ internal fun PracticeTimeUpScreen(score: Int, onPlayAgain: () -> Unit, onExit: (
                     .padding(horizontal = 12.dp, vertical = 6.dp),
             )
             TimeUpScore(score)
+            StatsRow(stats)
         },
         actions = {
             SoyButton(stringResource(R.string.timeup_practice_again), onClick = onPlayAgain)
@@ -148,11 +161,34 @@ internal fun PracticeTimeUpScreen(score: Int, onPlayAgain: () -> Unit, onExit: (
     )
 }
 
+/** The score counts up over about a second; confetti only for a new personal best. */
 @Composable
-private fun TimeUpScore(score: Int) {
+private fun TimeUpScore(score: Int, celebrate: Boolean = false) {
     val colors = LocalSoyColors.current
+    val shown = remember(score) { Animatable(0f) }
+    val confetti = remember(score) { Animatable(0f) }
+    LaunchedEffect(score) {
+        launch { shown.animateTo(score.toFloat(), tween(COUNT_UP_MS, easing = FastOutSlowInEasing)) }
+        if (celebrate) confetti.animateTo(1f, tween(CONFETTI_MS, easing = LinearEasing))
+    }
+    val pieces = remember { listOf(colors.gold, colors.green, colors.rosaLight, colors.rosa) }
     Column(
-        Modifier.semantics(mergeDescendants = true) {},
+        Modifier
+            .semantics(mergeDescendants = true) {}
+            .drawBehind {
+                val p = confetti.value
+                if (!celebrate || p <= 0f || p >= 1f) return@drawBehind
+                // 24 pieces falling and fading across the score area.
+                for (i in 0 until 24) {
+                    val x = size.width * ((i * 37 % 100) / 100f)
+                    val y = -20.dp.toPx() + (size.height + 40.dp.toPx()) * p * (0.6f + (i % 5) * 0.1f)
+                    drawRect(
+                        pieces[i % pieces.size].copy(alpha = 1f - p),
+                        topLeft = Offset(x, y),
+                        size = Size(10.dp.toPx(), 4.dp.toPx()),
+                    )
+                }
+            },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
@@ -162,8 +198,39 @@ private fun TimeUpScore(score: Int) {
             color = TimeUpRed,
             modifier = Modifier.semantics { heading() },
         )
-        Text("$score", style = BigScore, color = colors.text)
+        Text(
+            "${shown.value.toInt()}",
+            style = BigScore,
+            color = colors.text,
+            modifier = Modifier.semantics { contentDescription = "$score" },
+        )
         Text(pluralStringResource(R.plurals.timeup_points_unit, score), style = MaterialTheme.typography.bodyLarge, color = colors.textSoft)
+    }
+}
+
+/** Hits, misses and best streak side by side, so the −1 rule is never a surprise. */
+@Composable
+private fun StatsRow(stats: RoundStats) {
+    val colors = LocalSoyColors.current
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        StatCell(stringResource(R.string.timeup_hits), stringResource(R.string.timeup_hits_value, stats.hits), colors.green, Modifier.weight(1f))
+        StatCell(stringResource(R.string.timeup_misses_label), stringResource(R.string.timeup_misses_value, stats.misses), colors.danger, Modifier.weight(1f))
+        StatCell(stringResource(R.string.timeup_best_streak), stringResource(R.string.timeup_streak_value, stats.bestStreak), colors.gold, Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun StatCell(label: String, value: String, valueColor: Color, modifier: Modifier = Modifier) {
+    val colors = LocalSoyColors.current
+    Column(
+        modifier
+            .background(colors.surface, RoundedCornerShape(14.dp))
+            .padding(horizontal = 8.dp, vertical = 10.dp)
+            .semantics(mergeDescendants = true) {},
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(label, style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.8.sp), color = colors.muted, maxLines = 1)
+        Text(value, style = MaterialTheme.typography.headlineSmall, color = valueColor, maxLines = 1)
     }
 }
 
@@ -442,7 +509,8 @@ private val ListStyle = TextStyle(fontSize = 14.sp, lineHeight = 20.sp)
 private fun TimeUpPreview() {
     SoyPreview {
         TimeUpScreen(
-            RoundOutcome.Accepted(score = 118, previousBest = 87, rank = 7, rankChange = 35, pointsToNextRank = 3, verifying = true, total = 1234),
+            stats = RoundStats(hits = 124, misses = 6, bestStreak = 31),
+            outcome = RoundOutcome.Accepted(score = 118, previousBest = 87, rank = 7, rankChange = 35, pointsToNextRank = 3, verifying = true, total = 1234),
             onWatchAd = {},
             onOpenLeaderboard = {},
             onShare = {},
@@ -454,7 +522,7 @@ private fun TimeUpPreview() {
 @Preview(widthDp = 390, heightDp = 844)
 @Composable
 private fun PracticeTimeUpPreview() {
-    SoyPreview { PracticeTimeUpScreen(score = 64, onPlayAgain = {}, onExit = {}) }
+    SoyPreview { PracticeTimeUpScreen(score = 64, stats = RoundStats(68, 4, 17), onPlayAgain = {}, onExit = {}) }
 }
 
 @Preview(widthDp = 390, heightDp = 844)
@@ -468,3 +536,6 @@ private fun RejectedPreview() {
 private fun OfflinePreview() {
     SoyPreview { OfflineScreen(score = 96, retrying = false, onRetry = {}) }
 }
+
+private const val COUNT_UP_MS = 1_000
+private const val CONFETTI_MS = 1_600

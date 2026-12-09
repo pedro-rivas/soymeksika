@@ -48,4 +48,7 @@ sealed class Route(
     @Serializable data class PlayerScores(val eventId: String, val playerId: String) : Route()
 
     @Serializable data object Rules : Route()
+
+    /** Perfil → Sonido y vibración. */
+    @Serializable data object SoundSettings : Route()
 }

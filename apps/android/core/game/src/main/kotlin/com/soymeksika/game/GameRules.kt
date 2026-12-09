@@ -26,6 +26,12 @@ object GameRules {
     const val JUMP_ON_TAP_UNTIL = 30_000.0
     const val SLOW_AUTO_UNTIL = 45_000.0
 
+    /**
+     * Taps this far outside the drawn circle still count as hits (logical units; about 8 dp on a
+     * 390 dp-wide phone). Matters most when the button shrinks in the last 15 s.
+     */
+    const val HIT_TOLERANCE = 22.0
+
     const val AUTO_JUMP_SLOW_MS = 900.0
     const val AUTO_JUMP_FAST_MS = 550.0
 
@@ -113,7 +119,7 @@ object GameRules {
 
         return ReplayResult(
             score = if (flags.isEmpty()) sim.score else 0,
-            hits = sim.score,
+            hits = sim.hits,
             misses = sim.misses,
             flags = flags.toList(),
             peakTapsPerSecond = peak,
@@ -176,7 +182,10 @@ class RoundSim(seed: String) {
 
     var position = Point(GameRules.FIELD_W / 2, GameRules.FIELD_H / 2)
         private set
+    /** Round score: +1 per hit, −1 per miss, never below 0. */
     var score = 0
+        private set
+    var hits = 0
         private set
     var misses = 0
         private set
@@ -194,17 +203,19 @@ class RoundSim(seed: String) {
         lastT = maxOf(lastT, now)
     }
 
-    /** Register a touch. Returns true when it hit the button (1 point). */
+    /** Register a touch. Returns true when it hit the button (+1); a miss costs 1 point (floor 0). */
     fun tap(t: Double, x: Double, y: Double): Boolean {
         if (t < lastT || t > GameRules.ROUND_MS) return false
         advance(t)
-        val r = GameRules.sizeAt(t) / 2
+        val r = GameRules.sizeAt(t) / 2 + GameRules.HIT_TOLERANCE
         val dx = x - position.x
         val dy = y - position.y
         if (dx * dx + dy * dy > r * r) {
             misses++
+            score = maxOf(0, score - 1)
             return false
         }
+        hits++
         score++
         if (GameRules.phaseAt(t) != Phase.STILL) jump()
         return true

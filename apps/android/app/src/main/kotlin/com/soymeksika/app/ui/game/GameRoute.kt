@@ -8,6 +8,7 @@ import android.os.SystemClock
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.withFrameMillis
@@ -21,6 +22,9 @@ import com.soymeksika.app.data.model.RoundOutcome
 
 private const val SUPPORT_EMAIL = "hola@soymeksika.com"
 
+/** The turbo phase (last 15 s): the music speeds up. */
+private const val TURBO_MS = 45_000L
+
 /** Entry point for a round (3a–3f, 5b, 5c). [eventId] null = practice. */
 @Composable
 fun GameRoute(eventId: String?, onExit: () -> Unit, onOpenLeaderboard: (eventId: String) -> Unit) {
@@ -29,6 +33,7 @@ fun GameRoute(eventId: String?, onExit: () -> Unit, onOpenLeaderboard: (eventId:
     val viewModel = viewModel { GameViewModel(eventId, container.game, container.tracker) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val exitDialog by viewModel.exitDialog.collectAsStateWithLifecycle()
+    val (feedback, feel) = rememberGameFeedback()
 
     // Back mid-round asks first (and holds the countdown); after the round it simply goes home.
     BackHandler {
@@ -44,28 +49,54 @@ fun GameRoute(eventId: String?, onExit: () -> Unit, onOpenLeaderboard: (eventId:
         is GameUiState.Starting -> ReadyScreen(header = null, practice = s.practice, count = null)
         GameUiState.StartFailed -> StartFailedScreen(onRetry = viewModel::startRound, onExit = onExit)
         GameUiState.NeedsAd -> NeedsAdScreen(onWatchAd = viewModel::watchAd, onExit = onExit)
-        is GameUiState.Ready -> ReadyScreen(s.header, s.header.practice, s.count)
+        is GameUiState.Ready -> {
+            LaunchedEffect(s.count) { feedback.onCountdown(go = s.count == 0) }
+            ReadyScreen(s.header, s.header.practice, s.count)
+        }
         is GameUiState.Playing -> {
             // One simulation step per frame. Only the field's draw pass and the HUD leaves read
             // the frame time, so this screen does not recompose while the round runs.
             LaunchedEffect(s.clock) {
+                feedback.startMusic()
+                var lastSeconds = -1
+                var turbo = false
                 while (true) {
                     withFrameMillis { }
                     if (!viewModel.onFrame(SystemClock.uptimeMillis())) break
+                    val seconds = s.clock.secondsLeft
+                    if (seconds != lastSeconds) {
+                        lastSeconds = seconds
+                        feedback.onSecondsLeft(seconds)
+                    }
+                    if (!turbo && s.clock.elapsedMs >= TURBO_MS) {
+                        turbo = true
+                        feedback.onTurbo()
+                    }
                 }
             }
-            PlayScreen(s.clock, s.header.personalBest, onTap = viewModel::onTap)
+            DisposableEffect(s.clock) { onDispose { feedback.stopMusic() } }
+            PlayScreen(
+                clock = s.clock,
+                best = s.header.personalBest,
+                showNumbers = feel.floatingNumbers,
+                shakeOnMiss = feel.shakeOnMiss,
+                onTap = { t, x, y -> feedback.onTap(viewModel.onTap(t, x, y), s.clock.streak) },
+            )
         }
-        is GameUiState.Submitting -> SubmittingScreen()
+        is GameUiState.Submitting -> {
+            LaunchedEffect(Unit) { feedback.onTimeUp() }
+            SubmittingScreen()
+        }
         is GameUiState.Result -> when (val outcome = s.outcome) {
             is RoundOutcome.Accepted -> TimeUpScreen(
                 outcome = outcome,
+                stats = s.stats,
                 onWatchAd = viewModel::watchAd,
                 onOpenLeaderboard = { (s.header.eventId ?: eventId)?.let(onOpenLeaderboard) },
                 onShare = { shareScore(context, outcome.score) },
                 onExit = onExit,
             )
-            is RoundOutcome.Practice -> PracticeTimeUpScreen(outcome.score, onPlayAgain = viewModel::startRound, onExit = onExit)
+            is RoundOutcome.Practice -> PracticeTimeUpScreen(outcome.score, s.stats, onPlayAgain = viewModel::startRound, onExit = onExit)
             is RoundOutcome.Rejected -> RejectedScreen(
                 outcome = outcome,
                 onAcknowledge = onExit,

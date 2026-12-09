@@ -69,7 +69,7 @@ class ApiGameRepository(
     }
 
     override suspend fun finishRound(ticket: RoundTicket, taps: List<Tap>): RoundOutcome {
-        val localScore = GameRules.replayRound(ticket.seed, taps).hits
+        val localScore = GameRules.replayRound(ticket.seed, taps).score
         val body = buildJsonObject {
             put("roundId", ticket.roundId)
             put(

@@ -52,6 +52,7 @@ import com.soymeksika.app.ui.events.HomeRoute
 import com.soymeksika.app.ui.game.GameRoute
 import com.soymeksika.app.ui.profile.ProfileRoute
 import com.soymeksika.app.ui.profile.RulesRoute
+import com.soymeksika.app.ui.profile.SoundSettingsRoute
 import com.soymeksika.app.ui.rewards.BadgeUnlockedRoute
 import com.soymeksika.app.ui.rewards.EventEndedRoute
 import com.soymeksika.app.ui.rewards.LeaderboardRoute
@@ -146,6 +147,7 @@ fun AppNavigation(modifier: Modifier = Modifier) {
                         onOpenTrophies = { navigator.navigate(Route.TrophyCase) },
                         onOpenEventHistory = { navigator.navigate(Route.Ranking(showPast = true)) },
                         onOpenRules = { navigator.navigate(Route.Rules) },
+                        onOpenSoundSettings = { navigator.navigate(Route.SoundSettings) },
                     )
                 }
 
@@ -188,6 +190,9 @@ fun AppNavigation(modifier: Modifier = Modifier) {
                 }
                 entry<Route.TrophyCase> {
                     TrophyCaseRoute(onBack = navigator::goBack)
+                }
+                entry<Route.SoundSettings> {
+                    SoundSettingsRoute(onBack = navigator::goBack)
                 }
                 entry<Route.Rules> {
                     RulesRoute(onBack = navigator::goBack)

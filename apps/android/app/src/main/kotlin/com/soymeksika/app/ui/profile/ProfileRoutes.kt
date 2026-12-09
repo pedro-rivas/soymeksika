@@ -6,8 +6,17 @@ import androidx.compose.runtime.Composable
 
 /** 5a · Profile tab. Signing out or deleting the account flips the session; navigation follows. */
 @Composable
-fun ProfileRoute(onOpenTrophies: () -> Unit, onOpenEventHistory: () -> Unit, onOpenRules: () -> Unit) =
-    ProfileRouteContent(onOpenTrophies = onOpenTrophies, onOpenEventHistory = onOpenEventHistory, onOpenRules = onOpenRules)
+fun ProfileRoute(
+    onOpenTrophies: () -> Unit,
+    onOpenEventHistory: () -> Unit,
+    onOpenRules: () -> Unit,
+    onOpenSoundSettings: () -> Unit,
+) = ProfileRouteContent(
+    onOpenTrophies = onOpenTrophies,
+    onOpenEventHistory = onOpenEventHistory,
+    onOpenRules = onOpenRules,
+    onOpenSoundSettings = onOpenSoundSettings,
+)
 
 /** Full game rules. */
 @Composable

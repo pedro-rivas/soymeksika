@@ -476,11 +476,11 @@ class MockBackend : AuthRepository, EventRepository, GameRepository, RewardsRepo
         latency()
         // Exactly what the server does: replay the taps from the seed, never trust the phone's score.
         val replay = GameRules.replayRound(ticket.seed, taps)
-        if (ticket.practice) return RoundOutcome.Practice(replay.hits)
+        if (ticket.practice) return RoundOutcome.Practice(replay.score)
 
         when (DemoSettings.round.value) {
             DemoSettings.RoundScenario.REJECTED -> return reject(maxOf(replay.hits, 214))
-            DemoSettings.RoundScenario.OFFLINE -> return RoundOutcome.PendingUpload(replay.hits)
+            DemoSettings.RoundScenario.OFFLINE -> return RoundOutcome.PendingUpload(replay.score)
             DemoSettings.RoundScenario.ACCEPTED -> Unit
         }
         if (replay.flags.isNotEmpty()) return reject(replay.hits)

@@ -7,7 +7,9 @@ import android.os.Bundle
 import com.soymeksika.app.analytics.FirebaseTracker
 import com.soymeksika.app.analytics.NoopTracker
 import com.soymeksika.app.analytics.Tracker
+import com.soymeksika.app.audio.SoundFx
 import com.soymeksika.app.data.AuthRepository
+import com.soymeksika.app.data.GameFeelSettings
 import com.soymeksika.app.data.EventRepository
 import com.soymeksika.app.data.GameRepository
 import com.soymeksika.app.data.RewardsRepository
@@ -35,6 +37,12 @@ class AppContainer(context: Context, currentActivity: CurrentActivity) {
         }
     val events: EventRepository = backend
     val rewards: RewardsRepository = backend
+    /** Perfil → Sonido y vibración. */
+    val gameFeel = GameFeelSettings(context)
+
+    /** Game sounds and music (generated on first use). */
+    val sound: SoundFx by lazy { SoundFx(context) }
+
     val game: GameRepository = if (BuildConfig.FIREBASE_ENABLED) ApiGameRepository(backend, tracker) else backend
 }
 
