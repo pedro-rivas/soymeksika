@@ -1,20 +1,23 @@
 package com.soymeksika.app.ui.auth
 
 import androidx.compose.runtime.Composable
-import com.soymeksika.app.ui.components.PlaceholderScreen
 
-// Stubs: replaced by the onboarding screens (1a–1d).
+// Entry points called from navigation/AppNavigation.kt. Each screen lives in its own file.
 
+/** 1a · Welcome. */
 @Composable
 fun WelcomeRoute(onContinue: () -> Unit, onOpenRules: () -> Unit) =
-    PlaceholderScreen("1a · Welcome", "Entrar" to onContinue)
+    WelcomeScreen(onContinue = onContinue, onOpenRules = onOpenRules)
 
+/** 1b · Phone number. [onCodeSent] gets the 10 digits, without +52. */
 @Composable
 fun PhoneRoute(onBack: () -> Unit, onCodeSent: (phone: String) -> Unit) =
-    PlaceholderScreen("1b · Phone", "Enviar código" to { onCodeSent("5512345678") })
+    PhoneRouteContent(onBack = onBack, onCodeSent = onCodeSent)
 
+/** 1c · SMS code. On success the session moves to NeedsProfile and navigation takes over. */
 @Composable
-fun OtpRoute(phone: String, onBack: () -> Unit) = PlaceholderScreen("1c · OTP $phone", "Back" to onBack)
+fun OtpRoute(phone: String, onBack: () -> Unit) = OtpRouteContent(phone = phone, onBack = onBack)
 
+/** 1d · Profile setup. On success the session becomes SignedIn and navigation takes over. */
 @Composable
-fun ProfileSetupRoute(onOpenRules: () -> Unit) = PlaceholderScreen("1d · Profile setup")
+fun ProfileSetupRoute(onOpenRules: () -> Unit) = ProfileSetupRouteContent(onOpenRules = onOpenRules)

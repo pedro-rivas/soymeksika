@@ -1,0 +1,139 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Onboarding (1a–1d), profile (5a) and rules. Spanish (es-MX). -->
+
+    <!-- Shared links -->
+    <string name="auth_link_terms">Términos</string>
+    <string name="auth_link_privacy">Aviso de privacidad</string>
+    <string name="auth_link_rules">Reglas del juego</string>
+
+    <!-- 1a Welcome -->
+    <string name="auth_welcome_tagline_1">Tapea. Compite.</string>
+    <string name="auth_welcome_tagline_2">Gana.</string>
+    <string name="auth_welcome_body">60 segundos para sumar todos los puntos que puedas. Sube en el ranking de cada evento.</string>
+    <string name="auth_welcome_cta">Entrar con mi número</string>
+    <string name="auth_welcome_tap">TAP</string>
+    <string name="auth_welcome_legal">Al continuar aceptas los %1$s y el %2$s.</string>
+
+    <!-- 1b Phone -->
+    <string name="auth_phone_title">¿Cuál es tu número?</string>
+    <string name="auth_phone_body">Te enviaremos un código por SMS. Tu número es tu cuenta: una persona, una cuenta.</string>
+    <string name="auth_phone_label">Celular</string>
+    <string name="auth_phone_country">MX +52</string>
+    <string name="auth_phone_country_cd">País: México, +52</string>
+    <string name="auth_phone_placeholder">55 1234 5678</string>
+    <string name="auth_phone_privacy_note">Usamos tu número solo para iniciar sesión. Nunca lo mostramos en el ranking ni lo compartimos.</string>
+    <string name="auth_phone_send">Enviar código</string>
+
+    <!-- 1c SMS code -->
+    <string name="auth_otp_title">Escribe el código</string>
+    <string name="auth_otp_sent_to">Lo enviamos a %1$s.</string>
+    <string name="auth_otp_change">Cambiar</string>
+    <string name="auth_otp_code_cd">Código de 6 dígitos</string>
+    <plurals name="auth_otp_wrong_code">
+        <item quantity="one">Código incorrecto. Te queda %1$d intento.</item>
+        <item quantity="many">Código incorrecto. Te quedan %1$d intentos.</item>
+        <item quantity="other">Código incorrecto. Te quedan %1$d intentos.</item>
+    </plurals>
+    <string name="auth_otp_too_many">Demasiados intentos. Espera 10 min y vuelve a intentarlo.</string>
+    <string name="auth_otp_not_received">¿No te llegó?</string>
+    <string name="auth_otp_resend_in">Reenviar SMS en %1$d:%2$02d</string>
+    <string name="auth_otp_resend">Reenviar SMS</string>
+    <string name="auth_otp_resending">Enviando…</string>
+    <string name="auth_otp_verify">Verificar</string>
+
+    <!-- 1d Profile setup -->
+    <string name="auth_setup_eyebrow">Último paso</string>
+    <string name="auth_setup_title">¿Cómo te verán en el ranking?</string>
+    <string name="auth_setup_nick_label">Apodo público</string>
+    <string name="auth_setup_nick_rules">De 3 a 20 caracteres: letras, números y guion bajo (_).</string>
+    <string name="auth_setup_nick_too_short">Mínimo 3 caracteres.</string>
+    <string name="auth_setup_nick_bad_chars">Solo letras, números y guion bajo (_). Sin espacios.</string>
+    <string name="auth_setup_nick_checking">Revisando…</string>
+    <string name="auth_setup_nick_available">Disponible</string>
+    <string name="auth_setup_nick_taken">Ocupado. Prueba con otro.</string>
+    <string name="auth_setup_nick_check_failed">No pudimos revisar el apodo. Revisa tu conexión.</string>
+    <string name="auth_setup_state_label">Estado donde vives</string>
+    <string name="auth_setup_state_placeholder">Elige tu estado</string>
+    <string name="auth_setup_state_none">Prefiero no decir</string>
+    <string name="auth_setup_state_hint">Opcional. Sale junto a tu apodo y habilita el ranking por estado.</string>
+    <string name="auth_setup_age">Tengo 13 años o más.</string>
+    <string name="auth_setup_accept">Acepto las %1$s y el %2$s.</string>
+    <string name="auth_setup_notify">Avísame cuando empiece un evento (opcional).</string>
+    <string name="auth_setup_start">Empezar a jugar</string>
+
+    <!-- 5a Profile -->
+    <string name="profile_stat_record">Récord</string>
+    <string name="profile_stat_events">Eventos</string>
+    <string name="profile_stat_trophies">Trofeos</string>
+    <string name="profile_my_trophies">Mis trofeos e insignias</string>
+    <plurals name="profile_new_badges">
+        <item quantity="one">%1$d nueva</item>
+        <item quantity="many">%1$d nuevas</item>
+        <item quantity="other">%1$d nuevas</item>
+    </plurals>
+    <string name="profile_history">Historial de eventos</string>
+    <string name="profile_hall_of_fame">Salón de la fama</string>
+    <string name="profile_hall_of_fame_value">Campeones</string>
+    <string name="profile_notifications">Notificaciones de eventos</string>
+    <string name="profile_rules">Reglas del juego</string>
+    <string name="profile_privacy">Aviso de privacidad</string>
+    <string name="profile_help">Ayuda y contacto</string>
+    <string name="profile_sign_out">Cerrar sesión</string>
+    <string name="profile_delete">Eliminar mi cuenta</string>
+    <string name="profile_cancel">Cancelar</string>
+    <string name="profile_no_app">No encontramos una app para abrir este enlace.</string>
+    <string name="profile_sign_out_title">¿Cerrar sesión?</string>
+    <string name="profile_sign_out_body">Tus récords y trofeos se quedan guardados. Para volver a entrar te enviaremos un código por SMS.</string>
+    <string name="profile_sign_out_confirm">Cerrar sesión</string>
+    <string name="profile_delete_title">¿Eliminar tu cuenta?</string>
+    <string name="profile_delete_body">Esto es permanente y no se puede deshacer. Borraremos tu apodo, tus récords, trofeos e insignias, y saldrás de todos los rankings.</string>
+    <string name="profile_delete_confirm">Eliminar para siempre</string>
+
+    <!-- Demo mode (debug builds only) -->
+    <string name="profile_demo_title">Modo demo</string>
+    <string name="profile_demo_body">Solo en builds de prueba. Cambia los datos simulados para revisar cada estado de las pantallas.</string>
+    <string name="profile_demo_home">Inicio</string>
+    <string name="profile_demo_ad">Anuncio con recompensa</string>
+    <string name="profile_demo_round">Resultado de la partida</string>
+
+    <!-- Rules -->
+    <string name="rules_title">Reglas del juego</string>
+    <string name="rules_intro">Lo que necesitas saber para competir limpio en SoyMeksika.</string>
+    <string name="rules_how_title">Cómo se juega</string>
+    <string-array name="rules_how">
+        <item>Cada partida dura 60 segundos. Cada toque al botón = 1 punto.</item>
+        <item>El botón empieza a moverse y se hace más chico. Fallar no resta.</item>
+        <item>Cuenta tu mejor partida del evento. Juega otra vez viendo un anuncio.</item>
+        <item>Las partidas de práctica no cuentan para el ranking.</item>
+    </string-array>
+    <string name="rules_events_title">Eventos y ranking</string>
+    <string-array name="rules_events">
+        <item>Cada evento tiene fecha y hora de inicio y de fin (hora del centro de México). Solo cuentan las partidas que terminan dentro de ese tiempo.</item>
+        <item>El ranking se ordena por tu mejor puntaje del evento.</item>
+        <item>Empates: gana quien logró el puntaje primero.</item>
+        <item>Al cerrar el evento revisamos las partidas antes de publicar los resultados oficiales.</item>
+    </string-array>
+    <string name="rules_rewards_title">Recompensas</string>
+    <string-array name="rules_rewards">
+        <item>1er lugar: Corona y un lugar en el Salón de la fama.</item>
+        <item>2º y 3er lugar: trofeo de plata o de bronce.</item>
+        <item>4º a 10º lugar: insignia Top 10.</item>
+        <item>Todos los participantes: insignia del evento.</item>
+        <item>Las recompensas son digitales y aparecen en tu perfil. No tienen valor monetario y no se cambian por dinero ni por premios físicos.</item>
+    </string-array>
+    <string name="rules_account_title">Tu cuenta</string>
+    <string-array name="rules_account">
+        <item>Una cuenta por número de celular: una persona, una cuenta.</item>
+        <item>Debes tener 13 años o más para jugar.</item>
+        <item>Tu apodo es público. Tu número nunca se muestra en el ranking.</item>
+        <item>Los apodos ofensivos o que se hagan pasar por otra persona se pueden cambiar o bloquear.</item>
+    </string-array>
+    <string name="rules_fair_title">Juego limpio</string>
+    <string-array name="rules_fair">
+        <item>El servidor revisa cada partida. No se permiten bots, autoclickers, apps modificadas ni cuentas múltiples.</item>
+        <item>Cada partida rechazada por el sistema antitrampas es un strike y no cuenta para el ranking.</item>
+        <item>Con 3 strikes la cuenta se suspende y sale de los rankings.</item>
+    </string-array>
+    <string name="rules_contact">¿Dudas sobre las reglas? Escríbenos a hola@soymeksika.com.</string>
+</resources>

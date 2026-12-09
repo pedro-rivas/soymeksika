@@ -1,13 +1,14 @@
 package com.soymeksika.app.ui.profile
 
 import androidx.compose.runtime.Composable
-import com.soymeksika.app.ui.components.PlaceholderScreen
 
-// Stubs: replaced by the profile (5a) and rules screens.
+// Entry points called from navigation/AppNavigation.kt.
 
+/** 5a · Profile tab. Signing out or deleting the account flips the session; navigation follows. */
 @Composable
 fun ProfileRoute(onOpenTrophies: () -> Unit, onOpenEventHistory: () -> Unit, onOpenRules: () -> Unit) =
-    PlaceholderScreen("5a · Profile", "Trofeos" to onOpenTrophies)
+    ProfileRouteContent(onOpenTrophies = onOpenTrophies, onOpenEventHistory = onOpenEventHistory, onOpenRules = onOpenRules)
 
+/** Full game rules. */
 @Composable
-fun RulesRoute(onBack: () -> Unit) = PlaceholderScreen("Reglas", "Back" to onBack)
+fun RulesRoute(onBack: () -> Unit) = RulesScreen(onBack = onBack)
