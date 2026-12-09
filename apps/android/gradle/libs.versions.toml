@@ -14,9 +14,14 @@ navigation3 = "1.2.0"
 serialization = "1.11.0"
 coroutines = "1.11.0"
 
-# Firebase (phone sign-in)
-firebaseBom = "35.0.0"
-googleServices = "4.5.0"
+# Firebase: phone sign-in, Analytics, Crashlytics, Cloud Messaging
+firebaseBom = "35.2.0"
+googleServices = "4.6.0"
+firebaseCrashlyticsGradle = "3.0.8"
+
+# Sign in with Google (Credential Manager)
+credentials = "1.6.0"
+googleId = "1.2.1"
 
 # Testing
 junit = "4.13.2"
@@ -44,6 +49,12 @@ kotlinx-coroutines-play-services = { group = "org.jetbrains.kotlinx", name = "ko
 
 firebase-bom = { group = "com.google.firebase", name = "firebase-bom", version.ref = "firebaseBom" }
 firebase-auth = { group = "com.google.firebase", name = "firebase-auth" }
+firebase-analytics = { group = "com.google.firebase", name = "firebase-analytics" }
+firebase-crashlytics = { group = "com.google.firebase", name = "firebase-crashlytics" }
+firebase-messaging = { group = "com.google.firebase", name = "firebase-messaging" }
+androidx-credentials = { group = "androidx.credentials", name = "credentials", version.ref = "credentials" }
+androidx-credentials-play-services-auth = { group = "androidx.credentials", name = "credentials-play-services-auth", version.ref = "credentials" }
+googleid = { group = "com.google.android.libraries.identity.googleid", name = "googleid", version.ref = "googleId" }
 
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 
@@ -52,4 +63,5 @@ android-application = { id = "com.android.application", version.ref = "agp" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 google-services = { id = "com.google.gms.google-services", version.ref = "googleServices" }
+firebase-crashlytics = { id = "com.google.firebase.crashlytics", version.ref = "firebaseCrashlyticsGradle" }
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }

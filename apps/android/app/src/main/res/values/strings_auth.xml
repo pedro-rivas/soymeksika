@@ -11,7 +11,9 @@
     <string name="auth_welcome_tagline_1">Tapea. Compite.</string>
     <string name="auth_welcome_tagline_2">Gana.</string>
     <string name="auth_welcome_body">60 segundos para sumar todos los puntos que puedas. Sube en el ranking de cada evento.</string>
-    <string name="auth_welcome_cta">Entrar con mi número</string>
+    <string name="auth_welcome_google">Continuar con Google</string>
+    <string name="auth_welcome_phone">Usar mi número de celular</string>
+    <string name="auth_google_no_account">No hay cuentas de Google en este teléfono. Agrega una en Ajustes e intenta de nuevo.</string>
     <string name="auth_welcome_tap">TAP</string>
     <string name="auth_welcome_legal">Al continuar aceptas los %1$s y el %2$s.</string>
 
@@ -84,7 +86,7 @@
     <string name="profile_cancel">Cancelar</string>
     <string name="profile_no_app">No encontramos una app para abrir este enlace.</string>
     <string name="profile_sign_out_title">¿Cerrar sesión?</string>
-    <string name="profile_sign_out_body">Tus récords y trofeos se quedan guardados. Para volver a entrar te enviaremos un código por SMS.</string>
+    <string name="profile_sign_out_body">Tus récords y trofeos se quedan guardados. Para volver, entra otra vez con tu cuenta de Google.</string>
     <string name="profile_sign_out_confirm">Cerrar sesión</string>
     <string name="profile_delete_title">¿Eliminar tu cuenta?</string>
     <string name="profile_delete_body">Esto es permanente y no se puede deshacer. Borraremos tu apodo, tus récords, trofeos e insignias, y saldrás de todos los rankings.</string>
@@ -136,4 +138,5 @@
         <item>Con 3 strikes la cuenta se suspende y sale de los rankings.</item>
     </string-array>
     <string name="rules_contact">¿Dudas sobre las reglas? Escríbenos a hola@soymeksika.com.</string>
+    <string name="profile_demo_crash">Probar Crashlytics (cierra la app)</string>
 </resources>

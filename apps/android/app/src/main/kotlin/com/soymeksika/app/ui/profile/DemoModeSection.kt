@@ -1,5 +1,7 @@
 package com.soymeksika.app.ui.profile
 
+import com.soymeksika.app.ui.components.SoyButtonStyle
+import com.soymeksika.app.ui.components.SoyButton
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -52,6 +54,12 @@ internal fun DemoModeSection(demo: DemoState, actions: ProfileActions, modifier:
             selected = demo.round,
             optionLabel = { it.label },
             onSelect = actions.onDemoRound,
+        )
+        // Verifies Crashlytics: the app closes; the report is sent on the next launch.
+        SoyButton(
+            stringResource(R.string.profile_demo_crash),
+            onClick = { throw RuntimeException("Prueba de Crashlytics (Modo demo)") },
+            style = SoyButtonStyle.Secondary,
         )
     }
 }

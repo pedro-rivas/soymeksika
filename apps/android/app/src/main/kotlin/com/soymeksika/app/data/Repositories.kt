@@ -5,6 +5,7 @@ import com.soymeksika.app.data.model.Badge
 import com.soymeksika.app.data.model.Champion
 import com.soymeksika.app.data.model.FinalResults
 import com.soymeksika.app.data.model.GameEvent
+import com.soymeksika.app.data.model.GoogleSignInResult
 import com.soymeksika.app.data.model.HomeState
 import com.soymeksika.app.data.model.Leaderboard
 import com.soymeksika.app.data.model.MxState
@@ -22,6 +23,9 @@ import kotlinx.coroutines.flow.StateFlow
  */
 interface AuthRepository {
     val session: StateFlow<Session>
+
+    /** Sign in with Google (Credential Manager bottom sheet). The main way in. */
+    suspend fun signInWithGoogle(): GoogleSignInResult
 
     /** Sends the SMS code (Firebase phone auth). [phone] is 10 digits, without +52. */
     suspend fun sendCode(phone: String): Result<Unit>

@@ -306,7 +306,7 @@ private fun ProfileHeader(player: Player) {
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            val subtitle = listOfNotNull(player.phoneMasked, player.state).joinToString(" · ")
+            val subtitle = listOfNotNull(player.accountLabel, player.state).joinToString(" · ")
             Text(subtitle, style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp), color = colors.muted)
         }
     }
@@ -442,7 +442,7 @@ private fun ConfirmDialog(
 private val previewPlayer = Player(
     id = "me",
     nickname = "taquero_veloz",
-    phoneMasked = "+52 •• •••• 5678",
+    accountLabel = "+52 •• •••• 5678",
     state = "Jalisco",
     record = 118,
     eventsPlayed = 4,

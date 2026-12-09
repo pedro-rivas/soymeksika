@@ -8,6 +8,9 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.soymeksika.app.analytics.Events
+import com.soymeksika.app.analytics.NoopTracker
+import com.soymeksika.app.analytics.Tracker
 import com.soymeksika.app.data.GameRepository
 import com.soymeksika.app.data.NoPlaysLeftException
 import com.soymeksika.app.data.mock.DemoSettings
@@ -139,7 +142,11 @@ class RoundClock internal constructor(seed: String) {
  * The round state machine. Kept in a ViewModel (scoped to the nav entry) so a configuration
  * change never restarts a round.
  */
-class GameViewModel(private val eventId: String?, private val game: GameRepository) : ViewModel() {
+class GameViewModel(
+    private val eventId: String?,
+    private val game: GameRepository,
+    private val tracker: Tracker = NoopTracker,
+) : ViewModel() {
 
     private val practice = eventId == null
 
@@ -151,6 +158,7 @@ class GameViewModel(private val eventId: String?, private val game: GameReposito
     val exitDialog: StateFlow<Boolean> = _exitDialog.asStateFlow()
 
     private var ticket: RoundTicket? = null
+    private var loggedRoundId: String? = null
     private var header = RoundHeader(eventId, null, practice, 0)
     private var clock: RoundClock? = null
     private var finishedTaps: List<Tap> = emptyList()
@@ -193,6 +201,7 @@ class GameViewModel(private val eventId: String?, private val game: GameReposito
             _state.value = GameUiState.Ready(header, 0)
             holdUnlessPaused(500)
 
+            tracker.event(Events.ROUND_START, "practice" to t.practice)
             val c = RoundClock(t.seed).apply { startedAt = SystemClock.uptimeMillis() }
             clock = c
             _state.value = GameUiState.Playing(header, c)
@@ -269,6 +278,7 @@ class GameViewModel(private val eventId: String?, private val game: GameReposito
     }
 
     private fun onAdResult(result: AdResult) {
+        tracker.event(Events.AD_RESULT, "result" to (result::class.simpleName ?: "unknown"))
         when (result) {
             AdResult.Rewarded -> startRound()
             AdResult.NoFill -> adUnavailable(result, NO_FILL_RETRY_SECONDS)
@@ -314,6 +324,13 @@ class GameViewModel(private val eventId: String?, private val game: GameReposito
                 RoundOutcome.PendingUpload(finishedScore)
             }
             _state.value = GameUiState.Result(header, t.roundId, outcome)
+            // Upload retries must not count the same round twice.
+            if (loggedRoundId != t.roundId) tracker.event(
+                Events.ROUND_END,
+                "practice" to t.practice,
+                "score" to finishedScore,
+                "outcome" to (outcome::class.simpleName ?: "unknown"),
+            ).also { loggedRoundId = t.roundId }
             if (outcome is RoundOutcome.Accepted && outcome.verifying) {
                 // TODO(backend): the server confirms the replay; until then the mock clears it after a moment.
                 timerJob = viewModelScope.launch {

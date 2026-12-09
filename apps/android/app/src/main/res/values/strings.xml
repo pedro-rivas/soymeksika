@@ -8,5 +8,7 @@
     <string name="cd_back">Regresar</string>
     <string name="cd_close">Cerrar</string>
     <string name="action_retry">Reintentar</string>
+    <string name="push_channel_events">Eventos</string>
+    <string name="push_channel_events_description">Avisos cuando empieza un evento y cuando salen los ganadores.</string>
     <string name="error_generic">Algo salió mal. Revisa tu conexión e intenta de nuevo.</string>
 </resources>

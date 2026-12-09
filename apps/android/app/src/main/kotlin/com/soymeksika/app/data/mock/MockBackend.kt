@@ -12,6 +12,7 @@ import com.soymeksika.app.data.model.Champion
 import com.soymeksika.app.data.model.EventStatus
 import com.soymeksika.app.data.model.FinalResults
 import com.soymeksika.app.data.model.GameEvent
+import com.soymeksika.app.data.model.GoogleSignInResult
 import com.soymeksika.app.data.model.HomeState
 import com.soymeksika.app.data.model.Leaderboard
 import com.soymeksika.app.data.model.MxState
@@ -121,7 +122,7 @@ class MockBackend : AuthRepository, EventRepository, GameRepository, RewardsRepo
         Player(
             id = "me",
             nickname = "taquero_veloz",
-            phoneMasked = "+52 •• •••• 5678",
+            accountLabel = "+52 •• •••• 5678",
             state = MxState.JAL.label,
             record = 87,
             eventsPlayed = 4,
@@ -138,13 +139,20 @@ class MockBackend : AuthRepository, EventRepository, GameRepository, RewardsRepo
     fun currentPlayer(): Player = me.value
 
     /** Puts a real account's profile on the mock player (used with Firebase sign-in). */
-    fun applyProfile(nickname: String, state: String?, notifications: Boolean, phoneMasked: String) {
-        me.update { it.copy(nickname = nickname, state = state, notificationsOn = notifications, phoneMasked = phoneMasked) }
+    fun applyProfile(nickname: String, state: String?, notifications: Boolean, accountLabel: String) {
+        me.update { it.copy(nickname = nickname, state = state, notificationsOn = notifications, accountLabel = accountLabel) }
     }
 
     /** Official rounds the player may start without an ad (one free per day, +1 per rewarded ad). */
     private val credits = MutableStateFlow(1)
     private var strikes = 0
+
+    override suspend fun signInWithGoogle(): GoogleSignInResult {
+        latency()
+        me.update { it.copy(accountLabel = "t•••@gmail.com") }
+        _session.value = Session.NeedsProfile("taquero@gmail.com")
+        return GoogleSignInResult.Ok
+    }
 
     override suspend fun sendCode(phone: String): Result<Unit> {
         latency()
@@ -170,7 +178,7 @@ class MockBackend : AuthRepository, EventRepository, GameRepository, RewardsRepo
             return VerifyResult.WrongCode(attemptsLeft)
         }
         val masked = "+52 •• •••• " + pendingPhone.takeLast(4).ifEmpty { "5678" }
-        me.update { it.copy(phoneMasked = masked) }
+        me.update { it.copy(accountLabel = masked) }
         _session.value = Session.NeedsProfile(pendingPhone)
         return VerifyResult.Ok
     }

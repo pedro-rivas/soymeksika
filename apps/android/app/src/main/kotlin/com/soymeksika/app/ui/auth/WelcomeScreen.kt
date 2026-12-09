@@ -1,5 +1,20 @@
 package com.soymeksika.app.ui.auth
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.soymeksika.app.data.AuthRepository
+import com.soymeksika.app.data.model.GoogleSignInResult
+import com.soymeksika.app.ui.components.SoyTextButton
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,14 +47,41 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.soymeksika.app.R
-import com.soymeksika.app.ui.components.SoyButton
 import com.soymeksika.app.ui.components.SoyPreview
 import com.soymeksika.app.ui.components.Wordmark
 import com.soymeksika.app.ui.theme.LocalSoyColors
 
-/** 1a · First screen: pitch + "Entrar con mi número". */
+/** Sign in with Google state on the welcome screen. */
+data class WelcomeUiState(val signingIn: Boolean = false, val error: String? = null)
+
+/** 1a · First screen: pitch + "Continuar con Google" (phone sign-in only when enabled). */
+class WelcomeViewModel(private val auth: AuthRepository) : ViewModel() {
+    private val _state = MutableStateFlow(WelcomeUiState())
+    val state: StateFlow<WelcomeUiState> = _state.asStateFlow()
+
+    fun signInWithGoogle(noAccountMessage: String) {
+        if (_state.value.signingIn) return
+        _state.update { it.copy(signingIn = true, error = null) }
+        viewModelScope.launch {
+            // On success the session moves to NeedsProfile/SignedIn and navigation leaves this screen.
+            val error = when (val result = auth.signInWithGoogle()) {
+                GoogleSignInResult.Ok, GoogleSignInResult.Cancelled -> null
+                GoogleSignInResult.NoAccount -> noAccountMessage
+                is GoogleSignInResult.Failed -> result.message
+            }
+            _state.update { it.copy(signingIn = false, error = error) }
+        }
+    }
+}
+
 @Composable
-fun WelcomeScreen(onContinue: () -> Unit, onOpenRules: () -> Unit, modifier: Modifier = Modifier) {
+fun WelcomeScreen(
+    state: WelcomeUiState,
+    onGoogle: () -> Unit,
+    onOpenRules: () -> Unit,
+    modifier: Modifier = Modifier,
+    onPhone: (() -> Unit)? = null,
+) {
     val colors = LocalSoyColors.current
     Column(
         modifier
@@ -85,7 +127,15 @@ fun WelcomeScreen(onContinue: () -> Unit, onOpenRules: () -> Unit, modifier: Mod
                 color = colors.textSoft,
             )
             Spacer(Modifier.height(4.dp))
-            SoyButton(stringResource(R.string.auth_welcome_cta), onClick = onContinue)
+            GoogleButton(onClick = onGoogle, loading = state.signingIn)
+            state.error?.let { ErrorLine(it) }
+            if (onPhone != null) {
+                SoyTextButton(
+                    stringResource(R.string.auth_welcome_phone),
+                    onClick = onPhone,
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                )
+            }
             val terms = stringResource(R.string.auth_link_terms)
             val privacy = stringResource(R.string.auth_link_privacy)
             Text(
@@ -132,14 +182,45 @@ private fun TapHero() {
     }
 }
 
+/** White "Continuar con Google" button, as Google's sign-in button guidelines ask for on dark UIs. */
+@Composable
+private fun GoogleButton(onClick: () -> Unit, loading: Boolean) {
+    Button(
+        onClick = onClick,
+        enabled = !loading,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp),
+        shape = RoundedCornerShape(16.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = Color.White,
+            contentColor = Color(0xFF1F1F1F),
+            disabledContainerColor = Color.White.copy(alpha = 0.7f),
+            disabledContentColor = Color(0xFF1F1F1F),
+        ),
+    ) {
+        if (loading) {
+            CircularProgressIndicator(Modifier.size(22.dp), color = Color(0xFF1F1F1F), strokeWidth = 2.5.dp)
+        } else {
+            Text(stringResource(R.string.auth_welcome_google), style = MaterialTheme.typography.labelLarge)
+        }
+    }
+}
+
 @Preview(widthDp = 390, heightDp = 844)
 @Composable
 private fun WelcomePreview() {
-    SoyPreview { WelcomeScreen(onContinue = {}, onOpenRules = {}) }
+    SoyPreview { WelcomeScreen(WelcomeUiState(), onGoogle = {}, onOpenRules = {}, onPhone = {}) }
+}
+
+@Preview(widthDp = 390, heightDp = 844)
+@Composable
+private fun WelcomeErrorPreview() {
+    SoyPreview { WelcomeScreen(WelcomeUiState(error = "No hay cuentas de Google en este teléfono."), onGoogle = {}, onOpenRules = {}) }
 }
 
 @Preview(widthDp = 360, heightDp = 640)
 @Composable
 private fun WelcomeSmallPreview() {
-    SoyPreview { WelcomeScreen(onContinue = {}, onOpenRules = {}) }
+    SoyPreview { WelcomeScreen(WelcomeUiState(), onGoogle = {}, onOpenRules = {}) }
 }

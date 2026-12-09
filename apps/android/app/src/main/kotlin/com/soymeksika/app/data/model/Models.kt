@@ -7,7 +7,7 @@ import java.time.Instant
 data class Player(
     val id: String,
     val nickname: String,
-    val phoneMasked: String,
+    val accountLabel: String,
     val state: String?,
     val record: Int,
     val eventsPlayed: Int,
@@ -20,7 +20,7 @@ sealed interface Session {
     data object SignedOut : Session
 
     /** Phone verified, nickname not chosen yet. */
-    data class NeedsProfile(val phone: String) : Session
+    data class NeedsProfile(val contact: String) : Session
 
     data class SignedIn(val player: Player) : Session
 }
@@ -160,6 +160,18 @@ sealed interface AdResult {
     data object NoFill : AdResult
 
     data object ClosedEarly : AdResult
+}
+
+sealed interface GoogleSignInResult {
+    data object Ok : GoogleSignInResult
+
+    /** The player closed the account picker. */
+    data object Cancelled : GoogleSignInResult
+
+    /** No Google account on the device. */
+    data object NoAccount : GoogleSignInResult
+
+    data class Failed(val message: String) : GoogleSignInResult
 }
 
 sealed interface VerifyResult {

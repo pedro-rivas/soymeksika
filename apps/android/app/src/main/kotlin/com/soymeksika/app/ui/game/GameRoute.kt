@@ -26,7 +26,7 @@ private const val SUPPORT_EMAIL = "hola@soymeksika.com"
 fun GameRoute(eventId: String?, onExit: () -> Unit, onOpenLeaderboard: (eventId: String) -> Unit) {
     val context = LocalContext.current
     val container = context.appContainer
-    val viewModel = viewModel { GameViewModel(eventId, container.game) }
+    val viewModel = viewModel { GameViewModel(eventId, container.game, container.tracker) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val exitDialog by viewModel.exitDialog.collectAsStateWithLifecycle()
 

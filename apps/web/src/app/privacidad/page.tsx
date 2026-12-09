@@ -183,9 +183,10 @@ export default function PrivacidadPage() {
           </p>
           <ul>
             <li>
-              <strong>Datos de identificación y contacto:</strong> tu número de
-              teléfono celular, que usamos para crear tu cuenta e iniciar sesión
-              mediante un código de verificación enviado por SMS.
+              <strong>Datos de identificación y contacto:</strong> el correo
+              electrónico de la cuenta de Google con la que inicias sesión, que
+              usamos para crear tu cuenta e identificarte. No recibimos tu
+              contraseña de Google.
             </li>
             <li>
               <strong>Datos de perfil:</strong> el apodo (nickname) que elijas,
@@ -292,9 +293,32 @@ export default function PrivacidadPage() {
                 <tr>
                   <td className="px-3 py-2 font-medium text-zinc-900">Google (Firebase Authentication)</td>
                   <td className="px-3 py-2">
-                    Inicio de sesión con número de teléfono y envío de códigos
-                    de verificación por SMS. Google también usa tu número para
-                    prevenir spam y abuso en sus servicios.
+                    Inicio de sesión con tu cuenta de Google. Google nos comparte
+                    tu correo y un identificador de cuenta; el tratamiento que
+                    Google hace de tu cuenta se rige por su propio aviso de
+                    privacidad.
+                  </td>
+                </tr>
+                <tr>
+                  <td className="px-3 py-2 font-medium text-zinc-900">Google (Firebase Analytics)</td>
+                  <td className="px-3 py-2">
+                    Estadísticas de uso de la app (pantallas visitadas,
+                    partidas jugadas, pasos del registro) para mejorar el juego.
+                    Usa un identificador de la instalación, no tu correo.
+                  </td>
+                </tr>
+                <tr>
+                  <td className="px-3 py-2 font-medium text-zinc-900">Google (Firebase Crashlytics)</td>
+                  <td className="px-3 py-2">
+                    Reportes de errores y cierres inesperados de la app, con
+                    datos técnicos del dispositivo, para corregir fallas.
+                  </td>
+                </tr>
+                <tr>
+                  <td className="px-3 py-2 font-medium text-zinc-900">Google (Firebase Cloud Messaging)</td>
+                  <td className="px-3 py-2">
+                    Envío de notificaciones (por ejemplo, cuando empieza un
+                    evento), solo si las activas.
                   </td>
                 </tr>
                 <tr>
@@ -369,7 +393,7 @@ export default function PrivacidadPage() {
             &quot;Derechos ARCO&quot;, que incluya:
           </p>
           <ol>
-            <li>Tu nombre y el número de teléfono asociado a tu cuenta.</li>
+            <li>Tu nombre y el correo de Google asociado a tu cuenta.</li>
             <li>
               Un medio para comunicarte la respuesta (por ejemplo, un correo
               electrónico).
@@ -435,12 +459,12 @@ export default function PrivacidadPage() {
             </li>
             <li>
               <strong>Por correo:</strong> escribe a <Email /> con el asunto &quot;Eliminar mi cuenta&quot; e indica el
-              número de teléfono asociado a tu cuenta. Podremos pedirte
+              correo de Google asociado a tu cuenta. Podremos pedirte
               información adicional para confirmar que la cuenta es tuya.
             </li>
           </ul>
           <p>
-            Al eliminar tu cuenta borramos tu número de teléfono, tu perfil, tu
+            Al eliminar tu cuenta borramos tu correo, tu perfil, tu
             apodo y tus insignias, y retiramos tu apodo de las tablas de
             posiciones. Podemos conservar información estadística agregada o
             anonimizada que ya no te identifique, así como los datos que

@@ -34,7 +34,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.soymeksika.app.data.model.Session
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
@@ -60,11 +62,21 @@ import com.soymeksika.app.ui.theme.LocalSoyColors
 fun AppNavigation(modifier: Modifier = Modifier) {
     val auth = LocalContext.current.appContainer.auth
     val session by auth.session.collectAsStateWithLifecycle()
-    val backStack = rememberRouteBackStack(Route.Welcome)
+    // Start where the saved session says, so a signed-in player never sees Welcome flash by.
+    val backStack = rememberRouteBackStack(initialRoute(session))
     val navigator = remember(backStack) { Navigator(backStack) }
 
     // Sign-in state decides which flow is on screen (Navigation 3 conditional navigation recipe).
     LaunchedEffect(session) { navigator.onSessionChanged(session) }
+
+    // One screen_view per destination (Analytics) and the current screen on crash reports.
+    val tracker = LocalContext.current.appContainer.tracker
+    val screenName = navigator.current?.let { it::class.simpleName }
+    // Also re-sent on resume, so events after Google's or Android's own screens keep the right screen.
+    LifecycleResumeEffect(screenName) {
+        if (screenName != null) tracker.screen(screenName)
+        onPauseOrDispose { }
+    }
 
     val showBottomBar = navigator.current?.isTopLevel == true
     val colors = LocalSoyColors.current
@@ -182,6 +194,12 @@ fun AppNavigation(modifier: Modifier = Modifier) {
             BottomBar(current = navigator.current, onSelect = navigator::selectTab)
         }
     }
+}
+
+private fun initialRoute(session: Session): Route = when (session) {
+    Session.SignedOut -> Route.Welcome
+    is Session.NeedsProfile -> Route.ProfileSetup
+    is Session.SignedIn -> Route.Home
 }
 
 private data class Tab(val route: Route, val label: Int, val icon: ImageVector)

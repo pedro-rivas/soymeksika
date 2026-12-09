@@ -2,16 +2,31 @@ package com.soymeksika.app.data.firebase
 
 import android.app.Activity
 import android.content.Context
+import androidx.credentials.ClearCredentialStateRequest
+import androidx.credentials.CredentialManager
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.NoCredentialException
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.FirebaseException
+import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.FirebaseTooManyRequestsException
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
 import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.PhoneAuthCredential
 import com.google.firebase.auth.PhoneAuthOptions
 import com.google.firebase.auth.PhoneAuthProvider
+import com.soymeksika.app.BuildConfig
+import com.soymeksika.app.analytics.Events
+import com.soymeksika.app.analytics.Tracker
 import com.soymeksika.app.data.AuthRepository
 import com.soymeksika.app.data.mock.MockBackend
+import com.soymeksika.app.data.model.GoogleSignInResult
 import com.soymeksika.app.data.model.MxState
 import com.soymeksika.app.data.model.Session
 import com.soymeksika.app.data.model.VerifyResult
@@ -30,7 +45,8 @@ import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 
 /**
- * Phone sign-in with Firebase Authentication (SMS code).
+ * Firebase Authentication: Sign in with Google (Credential Manager) is the main way in; phone
+ * sign-in (SMS code) is kept for later (BuildConfig.PHONE_SIGN_IN).
  *
  * Only the sign-in is real. The player's profile (nickname, state, notifications) still lives in
  * [MockBackend] and in [LocalProfileStore] until the Next.js API and Supabase exist; then
@@ -40,9 +56,13 @@ class FirebaseAuthRepository(
     context: Context,
     private val backend: MockBackend,
     private val activity: () -> Activity?,
+    private val tracker: Tracker,
+    /** Subscribes or unsubscribes the device from event push notifications. */
+    private val setEventsPush: (Boolean) -> Unit,
 ) : AuthRepository {
 
     private val auth = FirebaseAuth.getInstance().apply { setLanguageCode("es-419") }
+    private val credentials = CredentialManager.create(context)
     private val profiles = LocalProfileStore(context)
     private val scope = CoroutineScope(SupervisorJob())
 
@@ -59,7 +79,10 @@ class FirebaseAuthRepository(
     private var attemptsLeft = MAX_ATTEMPTS
 
     init {
-        auth.addAuthStateListener { user.value = it.currentUser }
+        auth.addAuthStateListener {
+            user.value = it.currentUser
+            tracker.setUser(it.currentUser?.uid)
+        }
     }
 
     override val session: StateFlow<Session> = combine(user, profileVersion, backend.player) { u, _, _ ->
@@ -68,10 +91,43 @@ class FirebaseAuthRepository(
 
     private fun sessionFor(u: FirebaseUser?): Session {
         if (u == null) return Session.SignedOut
-        val saved = profiles.load(u.uid) ?: return Session.NeedsProfile(u.phoneNumber.orEmpty())
+        val saved = profiles.load(u.uid) ?: return Session.NeedsProfile(u.email ?: u.phoneNumber.orEmpty())
         // Keep the mock leaderboard in sync with the real account.
-        backend.applyProfile(saved.nickname, saved.state, saved.notifications, maskPhone(u.phoneNumber))
+        backend.applyProfile(saved.nickname, saved.state, saved.notifications, accountLabel(u))
         return Session.SignedIn(backend.currentPlayer())
+    }
+
+    override suspend fun signInWithGoogle(): GoogleSignInResult {
+        val host = activity() ?: return GoogleSignInResult.Failed("Abre la app para continuar.")
+        tracker.event(Events.AUTH_GOOGLE_START)
+        // The button flow: shows every Google account on the device, including ones that need re-auth.
+        val option = GetSignInWithGoogleOption.Builder(BuildConfig.GOOGLE_WEB_CLIENT_ID).build()
+        val result = try {
+            val response = credentials.getCredential(host, GetCredentialRequest.Builder().addCredentialOption(option).build())
+            val credential = response.credential
+            if (credential !is CustomCredential || credential.type != GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+                GoogleSignInResult.Failed("No pudimos usar esa cuenta. Intenta con otra.")
+            } else {
+                val idToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
+                auth.signInWithCredential(GoogleAuthProvider.getCredential(idToken, null)).await()
+                onSignedIn()
+                GoogleSignInResult.Ok
+            }
+        } catch (_: GetCredentialCancellationException) {
+            GoogleSignInResult.Cancelled
+        } catch (_: NoCredentialException) {
+            GoogleSignInResult.NoAccount
+        } catch (e: GetCredentialException) {
+            tracker.recordError(e)
+            GoogleSignInResult.Failed("No pudimos abrir tu cuenta de Google. Intenta de nuevo.")
+        } catch (e: FirebaseNetworkException) {
+            GoogleSignInResult.Failed("Sin conexión. Revisa tu internet e intenta de nuevo.")
+        } catch (e: FirebaseException) {
+            tracker.recordError(e)
+            GoogleSignInResult.Failed("No pudimos iniciar sesión en este momento. Intenta de nuevo en unos minutos.")
+        }
+        tracker.event(Events.AUTH_GOOGLE_RESULT, "result" to (result::class.simpleName ?: "unknown"))
+        return result
     }
 
     override suspend fun sendCode(phone: String): Result<Unit> {
@@ -79,6 +135,7 @@ class FirebaseAuthRepository(
             return Result.failure(IllegalArgumentException("El número debe tener 10 dígitos."))
         }
         val host = activity() ?: return Result.failure(IllegalStateException("Abre la app para recibir el código."))
+        tracker.event(Events.AUTH_PHONE_SUBMITTED, "resend" to (phone == lastPhone))
         val e164 = "+52$phone"
         val resend = resendToken.takeIf { phone == lastPhone }
         lastPhone = phone
@@ -89,16 +146,22 @@ class FirebaseAuthRepository(
                     verificationId = id
                     resendToken = token
                     attemptsLeft = MAX_ATTEMPTS
+                    tracker.event(Events.AUTH_CODE_SENT)
                     if (cont.isActive) cont.resume(Result.success(Unit))
                 }
 
                 // Instant verification or SMS auto-retrieval: sign in without typing the code.
                 override fun onVerificationCompleted(credential: PhoneAuthCredential) {
-                    auth.signInWithCredential(credential)
+                    tracker.event(Events.AUTH_AUTO_VERIFIED)
+                    auth.signInWithCredential(credential).addOnSuccessListener { onSignedIn() }
                     if (cont.isActive) cont.resume(Result.success(Unit))
                 }
 
                 override fun onVerificationFailed(e: FirebaseException) {
+                    tracker.event(Events.AUTH_CODE_FAILED, "reason" to e.javaClass.simpleName)
+                    if (e !is FirebaseAuthInvalidCredentialsException && e !is FirebaseTooManyRequestsException && e !is FirebaseNetworkException) {
+                        tracker.recordError(e)
+                    }
                     if (cont.isActive) cont.resume(Result.failure(IllegalStateException(messageFor(e), e)))
                 }
             }
@@ -122,9 +185,11 @@ class FirebaseAuthRepository(
         return try {
             auth.signInWithCredential(PhoneAuthProvider.getCredential(id, code)).await()
             verificationId = null
+            onSignedIn()
             VerifyResult.Ok
         } catch (_: FirebaseAuthInvalidCredentialsException) {
             attemptsLeft--
+            tracker.event(Events.AUTH_CODE_WRONG, "attempts_left" to attemptsLeft)
             if (attemptsLeft <= 0) VerifyResult.TooManyAttempts else VerifyResult.WrongCode(attemptsLeft)
         } catch (_: FirebaseTooManyRequestsException) {
             attemptsLeft = 0
@@ -140,6 +205,8 @@ class FirebaseAuthRepository(
         val u = auth.currentUser ?: return Result.failure(IllegalStateException("Tu sesión expiró. Vuelve a entrar."))
         if (!backend.isNicknameAvailable(nickname)) return Result.failure(IllegalStateException("Ese apodo ya está ocupado."))
         profiles.save(u.uid, LocalProfileStore.Profile(nickname, state?.label, notifications))
+        setEventsPush(notifications)
+        tracker.event(Events.SIGN_UP, "method" to method(u), "has_state" to (state != null), "notifications" to notifications)
         profileVersion.value++
         return Result.success(Unit)
     }
@@ -148,12 +215,26 @@ class FirebaseAuthRepository(
         val u = auth.currentUser ?: return
         val saved = profiles.load(u.uid) ?: return
         profiles.save(u.uid, saved.copy(notifications = enabled))
+        setEventsPush(enabled)
+        tracker.event(Events.NOTIFICATIONS_CHANGED, "enabled" to enabled)
         profileVersion.value++
     }
 
-    override suspend fun signOut() {
-        auth.signOut()
+    /** A returning player (profile already on this device) counts as a login, a new one as sign-up later. */
+    private fun onSignedIn() {
+        val u = auth.currentUser ?: return
+        if (profiles.load(u.uid) != null) tracker.event(Events.LOGIN, "method" to method(u))
     }
+
+    override suspend fun signOut() {
+        setEventsPush(false)
+        auth.signOut()
+        // Forget the chosen Google account so the picker shows again next time.
+        runCatching { credentials.clearCredentialState(ClearCredentialStateRequest()) }
+    }
+
+    private fun method(u: FirebaseUser): String =
+        if (u.providerData.any { it.providerId == GoogleAuthProvider.PROVIDER_ID }) "google" else "phone"
 
     /**
      * Deletes the Firebase account and the local profile.
@@ -163,18 +244,27 @@ class FirebaseAuthRepository(
     override suspend fun deleteAccount() {
         val u = auth.currentUser ?: return
         profiles.clear(u.uid)
-        runCatching { u.delete().await() }
+        setEventsPush(false)
+        runCatching { u.delete().await() }.onFailure(tracker::recordError)
         auth.signOut()
+        runCatching { credentials.clearCredentialState(ClearCredentialStateRequest()) }
     }
 
     private fun messageFor(e: FirebaseException): String = when (e) {
         is FirebaseAuthInvalidCredentialsException -> "Revisa tu número: no parece un celular válido."
         is FirebaseTooManyRequestsException -> "Demasiados intentos desde este teléfono. Intenta más tarde."
-        else -> "No pudimos enviar el SMS. Revisa tu conexión e intenta de nuevo."
+        is FirebaseNetworkException -> "Sin conexión. Revisa tu internet e intenta de nuevo."
+        // Project setup problems (e.g. CONFIGURATION_NOT_FOUND) land here and go to Crashlytics.
+        else -> "No pudimos enviar el SMS en este momento. Intenta de nuevo en unos minutos."
     }
 
-    private fun maskPhone(e164: String?): String {
-        val last4 = e164?.takeLast(4).orEmpty()
+    /** What the profile shows: a masked email ("t•••@gmail.com") or a masked phone. */
+    private fun accountLabel(u: FirebaseUser): String {
+        u.email?.takeIf { '@' in it }?.let { email ->
+            val (name, domain) = email.split('@', limit = 2)
+            return "${name.take(1)}•••@$domain"
+        }
+        val last4 = u.phoneNumber?.takeLast(4).orEmpty()
         return String.format(Locale.ROOT, "+52 •• •••• %s", last4)
     }
 

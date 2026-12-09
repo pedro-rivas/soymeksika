@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="ground">#FF14101C</color>
+    <color name="rosa">#FFD6006F</color>
 </resources>
