@@ -35,7 +35,12 @@ rules_version = '2';
 //
 // Subcollection: events/{eventId}/leaderboard
 // Document ID: player uid
-// Fields: written by the server only (nickname, score, reachedAt, ...). No private data.
+// Fields: written by the server only (nickname, total, best, rounds, reachedAt). No private data.
+//
+// Subcollection: events/{eventId}/leaderboard/{uid}/rounds
+// Document ID: round id
+// Fields: written by the server only (score: int, finishedAt: timestamp). Public round history
+// so players can open someone on the ranking and see their rounds. No seed, taps or private data.
 //
 // Collection: rounds
 // Document ID: round id
@@ -196,6 +201,13 @@ service cloud.firestore {
         // Ranking pages are bounded so a single query can't pull the whole board.
         allow list: if isAuthenticated() && request.query.limit <= 100;
         allow write: if false;
+
+        // A player's accepted rounds (score and time), readable like the ranking itself.
+        match /rounds/{roundId} {
+          allow get: if isAuthenticated();
+          allow list: if isAuthenticated() && request.query.limit <= 100;
+          allow write: if false;
+        }
       }
     }
 

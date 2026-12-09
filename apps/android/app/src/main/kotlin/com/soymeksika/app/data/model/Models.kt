@@ -46,6 +46,8 @@ data class Standing(
     /** Event points: the total of every accepted round. */
     val score: Int,
     val isMe: Boolean = false,
+    /** Opens this player's scores (their uid on the server). */
+    val playerId: String = nickname,
 ) {
     val tier: RewardTier
         get() = when (rank) {
@@ -71,6 +73,24 @@ data class MyEventStats(
     val pointsToNextRank: Int?,
     /** Event total: the sum of every accepted round. */
     val total: Int = best,
+)
+
+/** One accepted round in a player's public history. */
+data class PlayerRound(val roundId: String, val score: Int, val finishedAt: Instant)
+
+/** What anyone sees when they tap a player on the ranking. */
+data class PlayerScores(
+    val eventId: String,
+    val eventName: String,
+    val playerId: String,
+    val nickname: String,
+    val rank: Int,
+    val players: Int,
+    val total: Int,
+    val best: Int,
+    val isMe: Boolean,
+    /** Newest first. */
+    val rounds: List<PlayerRound>,
 )
 
 data class Leaderboard(

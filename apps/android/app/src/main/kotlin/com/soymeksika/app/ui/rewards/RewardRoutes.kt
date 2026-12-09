@@ -14,7 +14,12 @@ import com.soymeksika.app.appContainer
 // Each route wires its ViewModel to a stateless screen.
 
 @Composable
-fun LeaderboardRoute(eventId: String?, showPast: Boolean, onOpenEventResults: (eventId: String) -> Unit) {
+fun LeaderboardRoute(
+    eventId: String?,
+    showPast: Boolean,
+    onOpenEventResults: (eventId: String) -> Unit,
+    onOpenPlayer: (eventId: String, playerId: String) -> Unit,
+) {
     val container = LocalContext.current.appContainer
     val viewModel = viewModel { LeaderboardViewModel(eventId, container.events, showPast) }
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -25,6 +30,7 @@ fun LeaderboardRoute(eventId: String?, showPast: Boolean, onOpenEventResults: (e
         onRetryCurrent = viewModel::retryCurrent,
         onRetryPast = viewModel::retryPast,
         onOpenEventResults = onOpenEventResults,
+        onOpenPlayer = onOpenPlayer,
     )
 }
 

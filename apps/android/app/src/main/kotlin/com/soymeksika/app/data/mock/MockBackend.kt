@@ -18,6 +18,8 @@ import com.soymeksika.app.data.model.Leaderboard
 import com.soymeksika.app.data.model.MxState
 import com.soymeksika.app.data.model.MyEventStats
 import com.soymeksika.app.data.model.Player
+import com.soymeksika.app.data.model.PlayerRound
+import com.soymeksika.app.data.model.PlayerScores
 import com.soymeksika.app.data.model.RewardTier
 import com.soymeksika.app.data.model.RoundOutcome
 import com.soymeksika.app.data.model.RoundTicket
@@ -243,7 +245,7 @@ class MockBackend : AuthRepository, EventRepository, GameRepository, RewardsRepo
             add(myRank - 1, me.value.nickname to myScore)
         }
         return withMe.mapIndexed { i, (name, score) ->
-            Standing(rank = i + 1, nickname = name, score = score, isMe = name == me.value.nickname)
+            Standing(rank = i + 1, nickname = name, score = score, isMe = name == me.value.nickname, playerId = playerIdOf(name))
         }
     }
 
@@ -253,7 +255,73 @@ class MockBackend : AuthRepository, EventRepository, GameRepository, RewardsRepo
     private fun standings(): List<Standing> {
         val all = (others + (me.value.nickname to myTotal.value)).sortedByDescending { it.second }
         return all.mapIndexed { i, (name, score) ->
-            Standing(rank = i + 1, nickname = name, score = score, isMe = name == me.value.nickname)
+            Standing(rank = i + 1, nickname = name, score = score, isMe = name == me.value.nickname, playerId = playerIdOf(name))
+        }
+    }
+
+    private fun playerIdOf(nickname: String) = if (nickname == me.value.nickname) "me" else nickname
+
+    /** Your own accepted rounds in the live event, newest first; grows as you play. */
+    private val myHistory: MutableList<PlayerRound> by lazy {
+        fakeRounds("me", total = myTotal.value, count = myRounds, best = me.value.record).toMutableList()
+    }
+
+    override suspend fun playerScores(eventId: String, playerId: String): PlayerScores {
+        latency()
+        val event = eventById(eventId)
+        val live = event.id == liveEvent.id
+        val board = if (live) standings() else pastStandings(event.id)
+        val standing = board.firstOrNull { it.playerId == playerId } ?: board.first()
+        val rounds = if (standing.isMe && live) {
+            myHistory.toList()
+        } else {
+            val count = 3 + (standing.nickname.hashCode() and 0x7fffffff) % 6
+            fakeRounds(standing.playerId + event.id, total = standing.score, count = count, best = null, endsAt = minOf(event.endsAt, Instant.now()))
+        }
+        return PlayerScores(
+            eventId = event.id,
+            eventName = event.name,
+            playerId = standing.playerId,
+            nickname = standing.nickname,
+            rank = standing.rank,
+            players = event.players,
+            total = rounds.sumOf { it.score },
+            best = rounds.maxOfOrNull { it.score } ?: 0,
+            isMe = standing.isMe,
+            rounds = rounds,
+        )
+    }
+
+    /** Believable round history that adds up to [total] (and includes [best] when given). */
+    private fun fakeRounds(key: String, total: Int, count: Int, best: Int?, endsAt: Instant = Instant.now()): List<PlayerRound> {
+        val random = java.util.Random(key.hashCode().toLong())
+        val n = count.coerceAtLeast(1)
+        val scores = IntArray(n)
+        var left = total
+        val first = (best ?: (total / n * 1.3).toInt()).coerceIn(0, total)
+        scores[0] = first
+        left -= first
+        for (i in 1 until n) {
+            val fair = if (n - i > 0) left / (n - i) else left
+            val value = if (i == n - 1) left else (fair * (0.6 + random.nextDouble() * 0.8)).toInt().coerceIn(0, minOf(left, first))
+            scores[i] = value
+            left -= value
+        }
+        scores.shuffle(random)
+        var time = endsAt.minusSeconds(60L * (5 + random.nextInt(90)))
+        return scores.mapIndexed { i, score ->
+            PlayerRound(roundId = "$key-$i", score = score, finishedAt = time).also {
+                time = time.minusSeconds(60L * (20 + random.nextInt(600)))
+            }
+        }
+    }
+
+    private fun IntArray.shuffle(random: java.util.Random) {
+        for (i in size - 1 downTo 1) {
+            val j = random.nextInt(i + 1)
+            val tmp = this[i]
+            this[i] = this[j]
+            this[j] = tmp
         }
     }
 
@@ -421,6 +489,7 @@ class MockBackend : AuthRepository, EventRepository, GameRepository, RewardsRepo
         val previousBest = me.value.record
         myRounds++
         // Like the server: the round's points add to the event total; the best round is kept too.
+        myHistory.add(0, PlayerRound(ticket.roundId, replay.score, Instant.now()))
         myTotal.update { it + replay.score }
         me.update { it.copy(record = maxOf(it.record, replay.score)) }
         publishPlayer()

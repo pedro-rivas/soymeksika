@@ -10,6 +10,7 @@
  * Firestore layout (database "soymeksika", see /firestore.rules):
  *   events/{eventId}                    name, status ("live"...), startsAt, endsAt
  *   events/{eventId}/leaderboard/{uid}  uid, nickname, total, best, rounds, reachedAt (when total last changed)
+ *   events/{eventId}/leaderboard/{uid}/rounds/{roundId}  score, finishedAt — public history of accepted rounds
  *   rounds/{roundId}                    uid, eventId, practice, seed, status, startedAt, ...
  *   users/{uid}                         profile + server fields record, eventsPlayed, strikes, banned
  */
@@ -169,6 +170,8 @@ export async function finishRound(db: Firestore, uid: string, data: unknown, now
     const reachedAt = score > 0 || !previousReachedAt ? now : previousReachedAt;
 
     tx.update(roundRef, { ...base, status: 'accepted', score });
+    // Public history: other players can open this player and see each round's score and time.
+    tx.set(entryRef.collection('rounds').doc(roundId), { score, finishedAt: now });
     tx.set(entryRef, {
       uid,
       nickname: user.get('nickname') ?? 'jugador',

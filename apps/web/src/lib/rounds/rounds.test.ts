@@ -79,6 +79,12 @@ test('every round adds to the event total; the best single round is kept for "Me
 
   const next = await startRound(db, uid, { eventId }, at(200_000));
   assert.equal(next.personalBest, 40);
+
+  // Each accepted round is saved to the player's public history with its score and time.
+  const history = await db.collection(`events/${eventId}/leaderboard/${uid}/rounds`).orderBy('finishedAt').get();
+  assert.deepEqual(history.docs.map((d) => d.get('score')), [40, 25]);
+  assert.deepEqual(history.docs.map((d) => (d.get('finishedAt') as Timestamp).toMillis()), [at(ROUND_MS).toMillis(), at(100_000 + ROUND_MS).toMillis()]);
+  assert.deepEqual(Object.keys(history.docs[0].data()).sort(), ['finishedAt', 'score']);
 });
 
 test('the leaderboard ranks by total: playing more climbs the ranking', async () => {
@@ -126,6 +132,7 @@ test('bot-like taps are rejected, add nothing, add a strike, and three strikes b
   assert.equal((await db.doc(`users/${uid}`).get()).get('banned'), true);
   await assert.rejects(startRound(db, uid, { eventId }, at(500_000)), (e: RoundError) => e.reason === 'banned');
   assert.equal((await db.doc(`events/${eventId}/leaderboard/${uid}`).get()).exists, false);
+  assert.equal((await db.collection(`events/${eventId}/leaderboard/${uid}/rounds`).get()).size, 0);
 });
 
 test('a round cannot be finished twice or too late', async () => {

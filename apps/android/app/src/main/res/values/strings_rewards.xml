@@ -108,4 +108,23 @@
   <string name="trophies_hall_event">%1$s · %2$s</string>
   <string name="trophies_hall_empty">Todavía no hay campeones.</string>
   <string name="trophies_footer">Trofeos e insignias son reconocimientos digitales, sin valor monetario.</string>
+  <!-- Player scores (tap a player on the ranking) -->
+  <string name="ranking_open_player">ver sus puntos</string>
+  <string name="player_me">%1$s (tú)</string>
+  <string name="player_rank">Lugar #%1$d de %2$s</string>
+  <string name="player_stat_total">TOTAL</string>
+  <string name="player_stat_best">MEJOR</string>
+  <string name="player_stat_rounds">PARTIDAS</string>
+  <string name="player_rounds_title">Partidas del evento</string>
+  <string name="player_rounds_hint">Cada partida suma a su total. La más reciente arriba.</string>
+  <string name="player_rounds_empty">Todavía no tiene partidas en este evento.</string>
+  <string name="player_round_today">Hoy</string>
+  <string name="player_round_yesterday">Ayer</string>
+  <string name="player_round_time">%1$s · %2$s</string>
+  <string name="player_round_best">Mejor</string>
+  <plurals name="player_round_points">
+    <item quantity="one">%1$d punto</item>
+    <item quantity="many">%1$d puntos</item>
+    <item quantity="other">%1$d puntos</item>
+  </plurals>
 </resources>

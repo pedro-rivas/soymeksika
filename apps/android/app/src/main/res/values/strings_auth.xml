@@ -118,7 +118,7 @@
         <item>Solo suman las partidas que el servidor revisó y aceptó. Las rechazadas por el sistema antitrampas no suman nada.</item>
         <item>Mientras el evento está abierto, el ranking es provisional. Al cerrar revisamos las partidas y publicamos los resultados oficiales en la app.</item>
         <item>Si alguien del top es descalificado por trampa, todos los que estaban abajo suben un lugar.</item>
-        <item>1er lugar: Corona y Salón de la fama. 2º y 3º: trofeo de plata o de bronce. Del 4º al 10º: insignia Top 10.</item>
+        <item>Los premios de cada lugar están en «Recompensas», aquí abajo.</item>
     </string-array>
     <string name="rules_events_title">Eventos y ranking</string>
     <string-array name="rules_events">
