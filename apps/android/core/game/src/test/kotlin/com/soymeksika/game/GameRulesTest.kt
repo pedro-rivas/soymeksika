@@ -1,0 +1,69 @@
+package com.soymeksika.game
+
+import com.soymeksika.game.GameRules.FIELD_H
+import com.soymeksika.game.GameRules.FIELD_W
+import com.soymeksika.game.GameRules.ROUND_MS
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class GameRulesTest {
+    @Test
+    fun phasesFollowThePlan() {
+        assertEquals(Phase.STILL, GameRules.phaseAt(0.0))
+        assertEquals(Phase.STILL, GameRules.phaseAt(9_999.0))
+        assertEquals(Phase.JUMP_ON_TAP, GameRules.phaseAt(10_000.0))
+        assertEquals(Phase.SLOW_AUTO, GameRules.phaseAt(30_000.0))
+        assertEquals(Phase.FAST_AUTO, GameRules.phaseAt(45_000.0))
+    }
+
+    @Test
+    fun buttonShrinksOnlyInTheLastPhase() {
+        assertEquals(GameRules.SIZE_START, GameRules.sizeAt(0.0), 0.0)
+        assertEquals(GameRules.SIZE_START, GameRules.sizeAt(45_000.0), 0.0)
+        val mid = GameRules.sizeAt(52_500.0)
+        assertTrue(mid < GameRules.SIZE_START && mid > GameRules.SIZE_END)
+        assertEquals(GameRules.SIZE_END, GameRules.sizeAt(ROUND_MS), 0.0)
+    }
+
+    @Test
+    fun sameSeedSamePositions() {
+        val a = RoundSim("seed-abc").apply { advance(ROUND_MS) }
+        val b = RoundSim("seed-abc").apply { advance(ROUND_MS) }
+        val c = RoundSim("seed-xyz").apply { advance(ROUND_MS) }
+        assertEquals(a.position, b.position)
+        assertNotEquals(a.position, c.position)
+    }
+
+    @Test
+    fun buttonNeverLeavesTheField() {
+        val sim = RoundSim("bounds")
+        var t = 0.0
+        while (t <= ROUND_MS) {
+            sim.advance(t)
+            val r = GameRules.sizeAt(t) / 2
+            assertTrue(sim.position.x in r..(FIELD_W - r))
+            assertTrue(sim.position.y in r..(FIELD_H - r))
+            t += 50
+        }
+    }
+
+    @Test
+    fun missesDoNotScore() {
+        val result = GameRules.replayRound(
+            "miss",
+            listOf(Tap(1000.0, FIELD_W / 2, FIELD_H / 2), Tap(1300.0, 5.0, 5.0)),
+        )
+        assertEquals(1, result.score)
+        assertEquals(1, result.misses)
+    }
+
+    @Test
+    fun tooManyTapsPerSecondScoresZero() {
+        val taps = List(20) { Tap(1000.0 + it * 45, FIELD_W / 2, FIELD_H / 2) }
+        val result = GameRules.replayRound("fast", taps)
+        assertTrue(ReplayFlag.TOO_FAST in result.flags)
+        assertEquals(0, result.score)
+    }
+}

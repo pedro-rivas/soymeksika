@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SoyMeksika</string>
+    <string name="welcome_title">¡Tápale!</string>
+    <string name="welcome_body">60 segundos. Cada toque al botón es 1 punto. El botón se mueve y se hace más chico.</string>
+    <string name="welcome_cta">Jugar</string>
+    <string name="game_tap">¡Tápale!</string>
+    <string name="game_points">pts</string>
+    <string name="game_seconds">%1$d s</string>
+    <string name="game_ready_hint">Toca el botón para empezar</string>
+    <string name="timeup_title">¡Se acabó el tiempo!</string>
+    <string name="timeup_score">%1$d puntos</string>
+    <string name="timeup_misses">%1$d toques fuera del botón</string>
+    <string name="timeup_watch_ad">Ver anuncio y jugar otra vez</string>
+    <string name="timeup_home">Volver al inicio</string>
+    <string name="ad_placeholder">Aquí va el anuncio con recompensa (AdMob)</string>
+</resources>
