@@ -42,7 +42,6 @@ import com.soymeksika.app.ui.components.SoyPreview
 import com.soymeksika.app.ui.components.SoyTextButton
 import com.soymeksika.app.ui.components.badgeColor
 import com.soymeksika.app.ui.theme.LocalSoyColors
-import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -80,19 +79,15 @@ class BadgeUnlockedViewModel(
     private fun load() {
         _state.value = BadgeUnlockedUiState.Loading
         viewModelScope.launch {
-            // Badge has no event id yet, so the rank comes from the live event's results when the names match.
-            val results = async { attempt { events.finalResults(LIVE_EVENT_FALLBACK_ID) }.getOrNull() }
             val badge = attempt { rewards.badge(badgeId) }.getOrElse {
-                results.cancel()
                 _state.value = BadgeUnlockedUiState.Error
                 return@launch
             }
-            val result = if (badge.kind in EventBadgeKinds) {
-                results.await()
-                    ?.takeIf { it.event.name == badge.detail }
+            val eventId = badge.eventId
+            val result = if (badge.kind in EventBadgeKinds && eventId != null) {
+                attempt { events.finalResults(eventId) }.getOrNull()
                     ?.let { r -> r.me?.let { me -> BadgeEventResult(r.event.name, me.rank, me.score, r.event.players) } }
             } else {
-                results.cancel()
                 null
             }
             _state.value = BadgeUnlockedUiState.Content(badge, result)

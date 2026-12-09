@@ -335,7 +335,7 @@ private fun CurrentStandings(board: Leaderboard, isRefreshing: Boolean, onRefres
                 items(board.top, key = { it.nickname }, contentType = { "standing" }) { standing ->
                     RankRow(
                         standing = standing,
-                        subtitle = when (standing.tier) {
+                        tag = when (standing.tier) {
                             RewardTier.CROWN -> crownTag
                             RewardTier.SILVER, RewardTier.BRONZE -> trophyTag
                             RewardTier.TOP10 -> top10Tag

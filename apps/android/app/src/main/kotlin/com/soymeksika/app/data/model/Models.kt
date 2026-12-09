@@ -102,6 +102,8 @@ data class Badge(
     val kind: BadgeKind,
     val earned: Boolean,
     val isNew: Boolean = false,
+    /** Event the badge was won in, for event badges. */
+    val eventId: String? = null,
 )
 
 data class Champion(

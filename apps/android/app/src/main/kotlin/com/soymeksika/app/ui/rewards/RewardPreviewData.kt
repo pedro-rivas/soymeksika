@@ -66,13 +66,13 @@ internal object RewardPreviewData {
         podium = standings.take(3),
         me = standings[6],
         myRounds = 23,
-        earnedBadgeId = "top10-navidad",
+        earnedBadgeId = "top10-reto-navideno",
         officialResultsDate = "24 dic",
     )
 
     val badges = listOf(
-        Badge("top10-navidad", "Top 10", "Reto Navideño", "10", BadgeKind.TOP10, earned = true, isNew = true),
-        Badge("bronze-patria", "Bronce", "Copa Patria", "3", BadgeKind.BRONZE, earned = true),
+        Badge("top10-reto-navideno", "Top 10", "Reto Navideño", "10", BadgeKind.TOP10, earned = true, isNew = true, eventId = "reto-navideno"),
+        Badge("bronze-copa-patria", "Bronce", "Copa Patria", "3", BadgeKind.BRONZE, earned = true, eventId = "copa-patria"),
         Badge("participant", "Participante", "4 eventos", "x4", BadgeKind.PARTICIPANT, earned = true),
         Badge("crown", "Corona", "Gana un evento", "1", BadgeKind.CROWN, earned = false),
         Badge("silver", "Plata", "Queda 2º", "2", BadgeKind.SILVER, earned = false),

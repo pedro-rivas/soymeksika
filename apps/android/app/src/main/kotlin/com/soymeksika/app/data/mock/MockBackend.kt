@@ -185,6 +185,25 @@ class MockBackend : AuthRepository, EventRepository, GameRepository, RewardsRepo
 
     // ---------------------------------------------------------------- events
 
+    /** Finished events have fixed results; the player was #3 in Copa Patria and #15 in Copa de Muertos. */
+    private fun pastStandings(eventId: String): List<Standing> {
+        val (winner, myRank) = when (eventId) {
+            "copa-patria" -> ("norteño_rapido" to 133) to 3
+            else -> ("la_guera_mx" to 139) to 15
+        }
+        val field = listOf(winner) + others.filter { it.first != winner.first }.map { (n, s) -> n to s - 5 }
+        val withMe = field.toMutableList().apply {
+            val myScore = (field[myRank - 2].second + field[myRank - 1].second) / 2
+            add(myRank - 1, me.value.nickname to myScore)
+        }
+        return withMe.mapIndexed { i, (name, score) ->
+            Standing(rank = i + 1, nickname = name, score = score, isMe = name == me.value.nickname)
+        }
+    }
+
+    private fun eventById(eventId: String): GameEvent =
+        (listOf(liveEvent, upcomingEvent) + pastEvents).firstOrNull { it.id == eventId } ?: liveEvent
+
     private fun standings(): List<Standing> {
         val all = (others + (me.value.nickname to me.value.record)).sortedByDescending { it.second }
         return all.mapIndexed { i, (name, score) ->
@@ -225,16 +244,19 @@ class MockBackend : AuthRepository, EventRepository, GameRepository, RewardsRepo
 
     override suspend fun event(eventId: String): GameEvent {
         latency()
-        return (listOf(liveEvent, upcomingEvent) + pastEvents).firstOrNull { it.id == eventId } ?: liveEvent
+        return eventById(eventId)
     }
 
     override fun leaderboard(eventId: String): Flow<Leaderboard> = me.map {
-        val all = standings()
+        val event = eventById(eventId)
+        val live = event.id == liveEvent.id
+        val all = if (live) standings() else pastStandings(event.id)
+        val mine = all.firstOrNull { s -> s.isMe }
         Leaderboard(
-            event = liveEvent,
+            event = event,
             top = all.take(50),
-            me = all.firstOrNull { s -> s.isMe },
-            myStats = myStats(),
+            me = mine,
+            myStats = if (live) myStats() else mine?.let { MyEventStats(it.score, it.rank, 18, 0, null) },
         )
     }.onStart { latency() }
 
@@ -245,21 +267,20 @@ class MockBackend : AuthRepository, EventRepository, GameRepository, RewardsRepo
 
     override suspend fun finalResults(eventId: String): FinalResults {
         latency()
-        val all = standings()
+        val event = eventById(eventId)
+        val live = event.id == liveEvent.id
+        val all = if (live) standings() else pastStandings(event.id)
         val mine = all.first { it.isMe }
         return FinalResults(
-            event = liveEvent.copy(status = EventStatus.REVIEW),
+            event = if (live) event.copy(status = EventStatus.REVIEW) else event,
             podium = all.take(3),
             me = mine,
             myRounds = myRounds,
             earnedBadgeId = when (mine.tier) {
-                RewardTier.CROWN -> "crown-navidad"
-                RewardTier.SILVER -> "silver-navidad"
-                RewardTier.BRONZE -> "bronze-navidad"
-                RewardTier.TOP10 -> "top10-navidad"
                 RewardTier.PARTICIPANT -> "participant"
+                else -> "${mine.tier.name.lowercase()}-${event.id}"
             },
-            officialResultsDate = "24 dic",
+            officialResultsDate = if (live) "24 dic" else "publicados",
         )
     }
 
@@ -267,8 +288,8 @@ class MockBackend : AuthRepository, EventRepository, GameRepository, RewardsRepo
 
     private val badges = MutableStateFlow(
         listOf(
-            Badge("top10-navidad", "Top 10", "Reto Navideño", "10", BadgeKind.TOP10, earned = true, isNew = true),
-            Badge("bronze-patria", "Bronce", "Copa Patria", "3", BadgeKind.BRONZE, earned = true),
+            Badge("top10-reto-navideno", "Top 10", "Reto Navideño", "10", BadgeKind.TOP10, earned = true, isNew = true, eventId = "reto-navideno"),
+            Badge("bronze-copa-patria", "Bronce", "Copa Patria", "3", BadgeKind.BRONZE, earned = true, eventId = "copa-patria"),
             Badge("participant", "Participante", "4 eventos", "x4", BadgeKind.PARTICIPANT, earned = true),
             Badge("crown", "Corona", "Gana un evento", "1", BadgeKind.CROWN, earned = false),
             Badge("silver", "Plata", "Queda 2º", "2", BadgeKind.SILVER, earned = false),
@@ -280,7 +301,18 @@ class MockBackend : AuthRepository, EventRepository, GameRepository, RewardsRepo
 
     override suspend fun badge(badgeId: String): Badge {
         latency()
-        return badges.value.firstOrNull { it.id == badgeId } ?: badges.value.first()
+        badges.value.firstOrNull { it.id == badgeId }?.let { return it }
+        // Event badges are "<tier>-<eventId>"; build the ones the static list doesn't hold.
+        val tier = badgeId.substringBefore('-')
+        val event = eventById(badgeId.substringAfter('-'))
+        val (name, mark, kind) = when (tier) {
+            "crown" -> Triple("Corona", "1", BadgeKind.CROWN)
+            "silver" -> Triple("Plata", "2", BadgeKind.SILVER)
+            "bronze" -> Triple("Bronce", "3", BadgeKind.BRONZE)
+            "top10" -> Triple("Top 10", "10", BadgeKind.TOP10)
+            else -> return badges.value.first { it.kind == BadgeKind.PARTICIPANT }
+        }
+        return Badge(badgeId, name, event.name, mark, kind, earned = true, isNew = true, eventId = event.id)
     }
 
     override suspend fun hallOfFame(): List<Champion> {

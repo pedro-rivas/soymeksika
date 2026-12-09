@@ -243,9 +243,18 @@ fun BadgeMedal(mark: String, kind: BadgeKind, modifier: Modifier = Modifier, siz
     }
 }
 
-/** Rank circle + nickname + reward tag + score. [highlight] marks the player's own row. */
+/**
+ * Rank circle + nickname + optional reward [tag] (colored by tier) + score.
+ * [highlight] marks the player's own row.
+ */
 @Composable
-fun RankRow(standing: Standing, modifier: Modifier = Modifier, highlight: Boolean = standing.isMe, subtitle: String? = null) {
+fun RankRow(
+    standing: Standing,
+    modifier: Modifier = Modifier,
+    highlight: Boolean = standing.isMe,
+    subtitle: String? = null,
+    tag: String? = null,
+) {
     val colors = LocalSoyColors.current
     val tierColor = colors.tierColor(standing.tier)
     Row(
@@ -272,6 +281,17 @@ fun RankRow(standing: Standing, modifier: Modifier = Modifier, highlight: Boolea
         Column(Modifier.weight(1f)) {
             Text(standing.nickname, style = MaterialTheme.typography.titleMedium, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = colors.muted, maxLines = 1)
+        }
+        if (tag != null) {
+            Text(
+                tag,
+                style = MaterialTheme.typography.labelMedium,
+                color = tierColor,
+                maxLines = 1,
+                modifier = Modifier
+                    .background(tierColor.copy(alpha = 0.14f), RoundedCornerShape(999.dp))
+                    .padding(horizontal = 8.dp, vertical = 3.dp),
+            )
         }
         Text("${standing.score}", style = MaterialTheme.typography.titleLarge, color = colors.text)
     }
