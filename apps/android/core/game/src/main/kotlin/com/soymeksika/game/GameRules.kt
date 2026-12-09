@@ -181,6 +181,9 @@ class RoundSim(seed: String) {
     var misses = 0
         private set
 
+    /** Latest time (ms) the simulation has reached. A tap earlier than this would be rejected. */
+    val time: Double get() = lastT
+
     /** Apply every scheduled auto-jump up to time [t]. */
     fun advance(t: Double) {
         val now = minOf(t, GameRules.ROUND_MS)

@@ -66,4 +66,17 @@ class GameRulesTest {
         assertTrue(ReplayFlag.TOO_FAST in result.flags)
         assertEquals(0, result.score)
     }
+
+    @Test
+    fun tapOlderThanTheLastFrameIsRejectedSoTheClientMustClampIt() {
+        // The game screen clamps a touch's time to sim.time before scoring and recording it,
+        // otherwise a touch that raced a frame would vanish (neither hit nor miss).
+        val sim = RoundSim("clamp")
+        sim.advance(5_000.0)
+        assertEquals(5_000.0, sim.time, 0.0)
+        assertEquals(false, sim.tap(4_990.0, FIELD_W / 2, FIELD_H / 2))
+        assertEquals(0, sim.score + sim.misses)
+        val t = maxOf(4_990.0, sim.time)
+        assertEquals(true, sim.tap(t, FIELD_W / 2, FIELD_H / 2))
+    }
 }

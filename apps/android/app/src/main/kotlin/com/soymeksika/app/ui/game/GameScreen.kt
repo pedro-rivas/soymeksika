@@ -1,6 +1,7 @@
 package com.soymeksika.app.ui.game
 
 import android.os.SystemClock
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -37,6 +39,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -44,6 +47,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.soymeksika.app.R
 import com.soymeksika.app.ui.theme.LocalSoyColors
 import com.soymeksika.game.GameRules
@@ -53,19 +58,23 @@ import kotlinx.coroutines.delay
 import java.util.UUID
 import kotlin.math.ceil
 
-private enum class RoundPhase { COUNTDOWN, PLAYING, OVER, AD }
+internal enum class RoundPhase { COUNTDOWN, PLAYING, OVER, AD }
 
 /**
- * One round state. Mutable on purpose: [RoundSim] is plain Kotlin, and [frameMs]
+ * One round state, kept in a ViewModel so a configuration change (dark mode, font size,
+ * split screen) does not restart the round. Mutable on purpose: [RoundSim] is plain Kotlin, and [frameMs]
  * is the only Compose state the field reads, so the canvas redraws once per frame
  * without recomposing the screen.
  */
-private class RoundState {
+internal class RoundState : ViewModel() {
     var phase by mutableStateOf(RoundPhase.COUNTDOWN)
     var frameMs by mutableLongStateOf(0L)
     var score by mutableIntStateOf(0)
     var misses by mutableIntStateOf(0)
     var countdown by mutableIntStateOf(3)
+
+    /** The Back dialog holds the countdown, so deciding to leave costs no play time. */
+    var countdownPaused by mutableStateOf(false)
 
     // TODO(backend): the seed comes from POST /api/rounds/start, and taps go to /api/rounds/finish.
     var seed: String = UUID.randomUUID().toString()
@@ -81,12 +90,16 @@ private class RoundState {
         misses = 0
         frameMs = 0L
         countdown = 3
+        countdownPaused = false
         phase = RoundPhase.COUNTDOWN
     }
 
     fun onTap(uptimeMs: Long, x: Double, y: Double) {
         if (phase != RoundPhase.PLAYING) return
-        val t = (uptimeMs - startedAt).toDouble()
+        // A touch can carry a timestamp slightly older than the last frame the simulation
+        // reached. Score it at the frame time, i.e. against the button the player saw, and
+        // record that time so the server's replay evaluates exactly the same thing.
+        val t = maxOf((uptimeMs - startedAt).toDouble(), sim.time)
         if (t < 0 || t > GameRules.ROUND_MS) return
         taps += Tap(t, x, y)
         sim.tap(t, x, y)
@@ -97,15 +110,45 @@ private class RoundState {
 
 @Composable
 fun GameScreen(onExit: () -> Unit, modifier: Modifier = Modifier) {
-    val round = remember { RoundState() }
+    val round = viewModel<RoundState>()
+    var confirmExit by remember { mutableStateOf(false) }
+    val exit = {
+        confirmExit = false
+        round.reset()
+        onExit()
+    }
+
+    // Back mid-round asks first; on the results screen it simply goes home.
+    BackHandler {
+        when (round.phase) {
+            RoundPhase.COUNTDOWN -> {
+                round.countdownPaused = true
+                confirmExit = true
+            }
+            RoundPhase.PLAYING -> confirmExit = true
+            RoundPhase.OVER, RoundPhase.AD -> exit()
+        }
+    }
+    if (confirmExit) {
+        ExitDialog(
+            onConfirm = exit,
+            onDismiss = {
+                confirmExit = false
+                round.countdownPaused = false
+            },
+        )
+    }
 
     LaunchedEffect(round.phase) {
         when (round.phase) {
             RoundPhase.COUNTDOWN -> {
                 while (round.countdown > 0) {
                     delay(1_000)
+                    while (round.countdownPaused) delay(50)
                     round.countdown--
                 }
+                delay(500) // "¡Ya!"
+                while (round.countdownPaused) delay(50)
                 round.startedAt = SystemClock.uptimeMillis()
                 round.phase = RoundPhase.PLAYING
             }
@@ -131,7 +174,7 @@ fun GameScreen(onExit: () -> Unit, modifier: Modifier = Modifier) {
     }
 
     Column(modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp)) {
-        Hud(score = round.score, frameMs = { round.frameMs })
+        if (round.phase != RoundPhase.AD) Hud(score = round.score, frameMs = { round.frameMs })
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (round.phase) {
                 RoundPhase.COUNTDOWN -> Countdown(round.countdown)
@@ -140,7 +183,7 @@ fun GameScreen(onExit: () -> Unit, modifier: Modifier = Modifier) {
                     score = round.score,
                     misses = round.misses,
                     onWatchAd = { round.phase = RoundPhase.AD },
-                    onExit = onExit,
+                    onExit = exit,
                 )
                 RoundPhase.AD -> AdPlaceholder()
             }
@@ -252,8 +295,8 @@ private fun TimeUp(score: Int, misses: Int, onWatchAd: () -> Unit, onExit: () ->
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(stringResource(R.string.timeup_title), style = MaterialTheme.typography.headlineLarge, color = colors.text)
-        Text(stringResource(R.string.timeup_score, score), style = MaterialTheme.typography.displayLarge, color = colors.gold)
-        Text(stringResource(R.string.timeup_misses, misses), style = MaterialTheme.typography.bodyLarge, color = colors.muted)
+        Text(pluralStringResource(R.plurals.timeup_score, score, score), style = MaterialTheme.typography.displayLarge, color = colors.gold)
+        Text(pluralStringResource(R.plurals.timeup_misses, misses, misses), style = MaterialTheme.typography.bodyLarge, color = colors.muted)
         Button(
             onClick = onWatchAd,
             modifier = Modifier.fillMaxWidth().height(56.dp),
@@ -266,6 +309,23 @@ private fun TimeUp(score: Int, misses: Int, onWatchAd: () -> Unit, onExit: () ->
             Text(stringResource(R.string.timeup_home), color = colors.rosaLight)
         }
     }
+}
+
+@Composable
+private fun ExitDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    val colors = LocalSoyColors.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = colors.surface,
+        title = { Text(stringResource(R.string.exit_title), color = colors.text) },
+        text = { Text(stringResource(R.string.exit_body), color = colors.muted) },
+        confirmButton = {
+            TextButton(onClick = onConfirm) { Text(stringResource(R.string.exit_confirm), color = colors.rosaLight) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.exit_dismiss), color = colors.gold) }
+        },
+    )
 }
 
 @Composable
