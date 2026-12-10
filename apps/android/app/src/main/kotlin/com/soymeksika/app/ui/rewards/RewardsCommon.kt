@@ -22,9 +22,6 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.coroutines.cancellation.CancellationException
 
-/** Live event shown by the Ranking tab when no event id is given and the home state has none. */
-internal const val LIVE_EVENT_FALLBACK_ID = "reto-navideno"
-
 private val EsMx: Locale = Locale.forLanguageTag("es-MX")
 
 /** 1284 -> "1,284" (es-MX grouping). */

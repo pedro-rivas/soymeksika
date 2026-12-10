@@ -21,6 +21,8 @@ import com.soymeksika.app.data.model.RewardTier
 import com.soymeksika.app.data.model.Standing
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
@@ -32,6 +34,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.tasks.await
+import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -71,11 +74,20 @@ class FirestoreEvents(
 
     // ---------------------------------------------------------------- home
 
+    /**
+     * Re-evaluated when any event document changes and again at the next start or end time, so an
+     * event turns live (or goes to review) on screen at that moment without a document change.
+     */
     override fun home(): Flow<HomeState> = events.snapshots().flatMapLatest { snap ->
-        val all = snap.documents.mapNotNull { it.toEvent(players = 0) }
+        val times = snap.documents.flatMap { listOfNotNull(it.instant("startsAt"), it.instant("endsAt")) }
+        atEachBoundary(times).flatMapLatest { homeFor(snap.documents) }
+    }
+
+    private fun homeFor(docs: List<DocumentSnapshot>): Flow<HomeState> {
+        val all = docs.mapNotNull { it.toEvent(players = 0) }
         val live = all.filter { it.status == EventStatus.LIVE }.minByOrNull { it.endsAt }
         val upcoming = all.filter { it.status == EventStatus.UPCOMING }.minByOrNull { it.startsAt }
-        when {
+        return when {
             live != null -> liveHome(live)
             upcoming != null -> flow {
                 val last = all.filter { it.status == EventStatus.FINAL || it.status == EventStatus.REVIEW }.maxByOrNull { it.endsAt }
@@ -84,6 +96,17 @@ class FirestoreEvents(
             }
             else -> flowOf(HomeState.Empty)
         }
+    }
+
+    /** Emits now, then once just after each of [times] that is still ahead. */
+    private fun atEachBoundary(times: List<Instant>): Flow<Unit> = flow {
+        while (true) {
+            emit(Unit)
+            val now = Instant.now()
+            val next = times.filter { it.isAfter(now) }.minOrNull() ?: break
+            delay(Duration.between(now, next).toMillis() + BOUNDARY_SLACK_MS)
+        }
+        awaitCancellation()
     }
 
     private fun liveHome(event: GameEvent): Flow<HomeState> {
@@ -98,7 +121,11 @@ class FirestoreEvents(
 
     override fun leaderboard(eventId: String): Flow<Leaderboard> {
         val event = events.document(eventId).snapshots()
-            .map { it.toEvent(players = 0) ?: throw IllegalStateException("Event $eventId not found") }
+            .flatMapLatest { doc ->
+                // Also at its start and end time, so the header flips to "En vivo" / review on time.
+                atEachBoundary(listOfNotNull(doc.instant("startsAt"), doc.instant("endsAt")))
+                    .map { doc.toEvent(players = 0) ?: throw IllegalStateException("Event $eventId not found") }
+            }
             .distinctUntilChanged()
         return combine(event, top(eventId, TOP_SIZE), myStats(eventId)) { e, top, mine -> Triple(e, top, mine) }.mapLatest { (e, top, mine) ->
             val (me, stats) = mine
@@ -288,5 +315,8 @@ class FirestoreEvents(
         const val TOP_SIZE = 50L
         const val ROUND_HISTORY = 100L
         const val REVIEW_DAYS = 3L
+
+        /** Re-check a moment after a start/end time so the clock is clearly past it. */
+        const val BOUNDARY_SLACK_MS = 1_000L
     }
 }

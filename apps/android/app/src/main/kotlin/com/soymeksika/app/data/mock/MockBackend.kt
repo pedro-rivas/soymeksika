@@ -143,6 +143,11 @@ class MockBackend : AuthRepository, EventRepository, GameRepository, RewardsRepo
 
     fun currentPlayer(): Player = me.value
 
+    /** Profile numbers worked out from Firestore (Firebase builds). */
+    fun applyStats(record: Int, eventsPlayed: Int, trophies: Int, newBadges: Int) {
+        me.update { it.copy(record = record, eventsPlayed = eventsPlayed, trophies = trophies, newBadges = newBadges) }
+    }
+
     /** Puts a real account's profile on the mock player (used with Firebase sign-in). */
     fun applyProfile(nickname: String, state: String?, notifications: Boolean, accountLabel: String) {
         me.update { it.copy(nickname = nickname, state = state, notificationsOn = notifications, accountLabel = accountLabel) }

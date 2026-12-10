@@ -65,11 +65,17 @@ import com.soymeksika.app.ui.components.RankRow
 import com.soymeksika.app.ui.components.SoyPreview
 import com.soymeksika.app.ui.theme.LocalSoyColors
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import com.soymeksika.app.ui.components.SoyButton
+import com.soymeksika.app.ui.components.SoyButtonStyle
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -81,6 +87,9 @@ sealed interface CurrentTabState {
     data object Loading : CurrentTabState
 
     data object Error : CurrentTabState
+
+    /** No event is live right now (the tab switches to it by itself when one starts). */
+    data object NoLiveEvent : CurrentTabState
 
     data class Content(val board: Leaderboard) : CurrentTabState
 }
@@ -110,7 +119,6 @@ class LeaderboardViewModel(
     private val _state = MutableStateFlow(LeaderboardUiState())
     val state: StateFlow<LeaderboardUiState> = _state.asStateFlow()
 
-    private var resolvedEventId: String? = eventId
     private var boardJob: Job? = null
     private var pastJob: Job? = null
 
@@ -142,17 +150,22 @@ class LeaderboardViewModel(
         loadPast()
     }
 
-    /** The given event, else the live one from the home state, else the fallback id. */
-    private suspend fun liveEventId(): String {
-        resolvedEventId?.let { return it }
-        val home = attempt { events.home().first() }.getOrNull()
-        return ((home as? HomeState.Live)?.event?.id ?: LIVE_EVENT_FALLBACK_ID).also { resolvedEventId = it }
+    /**
+     * The given event's board; without one, the live event's board, following the home state so
+     * the tab switches by itself when an event starts or ends.
+     */
+    private fun boardOrNoLive(): Flow<Leaderboard?> {
+        eventId?.let { id -> return events.leaderboard(id) }
+        return events.home()
+            .map { (it as? HomeState.Live)?.event?.id }
+            .distinctUntilChanged()
+            .flatMapLatest { id -> if (id == null) flowOf(null) else events.leaderboard(id) }
     }
 
     private fun loadBoard() {
         boardJob?.cancel()
         boardJob = viewModelScope.launch {
-            events.leaderboard(liveEventId())
+            boardOrNoLive()
                 .catch {
                     _state.update { s ->
                         s.copy(
@@ -161,7 +174,10 @@ class LeaderboardViewModel(
                         )
                     }
                 }
-                .collect { board -> _state.update { it.copy(current = CurrentTabState.Content(board), isRefreshing = false) } }
+                .collect { board ->
+                    val current = if (board == null) CurrentTabState.NoLiveEvent else CurrentTabState.Content(board)
+                    _state.update { it.copy(current = current, isRefreshing = false) }
+                }
         }
     }
 
@@ -224,6 +240,7 @@ fun LeaderboardScreen(
             LeaderboardTab.CURRENT -> when (val current = state.current) {
                 CurrentTabState.Loading -> LoadingBox(Modifier.weight(1f))
                 CurrentTabState.Error -> ErrorBox(stringResource(R.string.error_generic), onRetryCurrent, Modifier.weight(1f))
+                CurrentTabState.NoLiveEvent -> NoLiveEvent(onSeePast = { onSelectTab(LeaderboardTab.PAST) }, Modifier.weight(1f))
                 is CurrentTabState.Content -> CurrentStandings(
                     board = current.board,
                     isRefreshing = state.isRefreshing,
@@ -507,6 +524,26 @@ private fun PastEventRow(event: GameEvent, subtitle: String, openLabel: String, 
 }
 
 // ------------------------------------------------------------------ previews
+
+/** The current tab when nothing is live: say so and point to past results. */
+@Composable
+private fun NoLiveEvent(onSeePast: () -> Unit, modifier: Modifier = Modifier) {
+    Column(
+        modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            stringResource(R.string.ranking_no_live),
+            style = MaterialTheme.typography.bodyLarge,
+            color = LocalSoyColors.current.textSoft,
+            textAlign = TextAlign.Center,
+        )
+        SoyButton(stringResource(R.string.ranking_see_past), onClick = onSeePast, style = SoyButtonStyle.Secondary)
+    }
+}
 
 @Preview(widthDp = 390, heightDp = 768)
 @Composable

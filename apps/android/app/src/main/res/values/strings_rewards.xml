@@ -31,6 +31,8 @@
     <item quantity="many">+%1$d pts para el top 10</item>
     <item quantity="other">+%1$d pts para el top 10</item>
   </plurals>
+  <string name="ranking_no_live">No hay un evento en vivo ahora. Cuando empiece el siguiente, su ranking aparece aquí.</string>
+  <string name="ranking_see_past">Ver eventos pasados</string>
   <string name="ranking_empty">Nadie ha jugado este evento todavía. ¡Sé el primero!</string>
   <string name="ranking_past_empty">Todavía no hay eventos pasados.</string>
   <string name="ranking_past_ended">Terminó el %1$s</string>

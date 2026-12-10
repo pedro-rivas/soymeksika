@@ -18,6 +18,16 @@ import com.soymeksika.app.data.RewardsRepository
 import com.soymeksika.app.data.firebase.CurrentActivity
 import com.soymeksika.app.data.firebase.FirebaseAuthRepository
 import com.soymeksika.app.data.firebase.FirestoreEvents
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineScope
+import com.soymeksika.app.data.model.Session
+import com.soymeksika.app.data.firebase.FirestoreRewards
 import com.soymeksika.app.data.firebase.FirestoreProfiles
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
@@ -44,7 +54,10 @@ class AppContainer(context: Context, currentActivity: CurrentActivity) {
         }
     /** Events and rankings: live from Firestore with Firebase, else the mock. */
     val events: EventRepository = if (BuildConfig.FIREBASE_ENABLED) FirestoreEvents(backend.freeRounds) else backend
-    val rewards: RewardsRepository = backend
+    private val firestoreRewards = if (BuildConfig.FIREBASE_ENABLED) FirestoreRewards() else null
+
+    /** Badges and hall of fame: from Firestore with Firebase, else the mock. */
+    val rewards: RewardsRepository = firestoreRewards ?: backend
     /** Perfil → Sonido y vibración. */
     val gameFeel = GameFeelSettings(context)
 
@@ -59,6 +72,25 @@ class AppContainer(context: Context, currentActivity: CurrentActivity) {
         ads = ads,
         grantRound = backend::grantAdCredit,
     )
+
+    init {
+        // Profile numbers (record, events, trophies, new badges) come from the Firestore leaderboards
+        // while someone is signed in.
+        firestoreRewards?.let { rewards ->
+            CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate).launch {
+                auth.session
+                    .map { it is Session.SignedIn }
+                    .distinctUntilChanged()
+                    .collectLatest { signedIn ->
+                        if (signedIn) {
+                            rewards.profileStats()
+                                .catch { tracker.recordError(it) }
+                                .collect { backend.applyStats(it.record, it.eventsPlayed, it.trophies, it.newBadges) }
+                        }
+                    }
+            }
+        }
+    }
 }
 
 class SoyMeksikaApp : Application() {
