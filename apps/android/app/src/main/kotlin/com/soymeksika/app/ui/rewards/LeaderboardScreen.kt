@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -327,8 +329,17 @@ private fun CurrentStandings(
                 .weight(1f)
                 .fillMaxWidth(),
         ) {
+            val listState = rememberLazyListState()
+            // The ranking updates live. Rows are keyed, so Compose would keep the old first row in
+            // place when someone climbs above it and the new #1 would sit hidden above the screen:
+            // stay pinned to the top if the player was already looking at the top.
+            val leader = board.top.firstOrNull()?.playerId
+            LaunchedEffect(leader) {
+                if (listState.firstVisibleItemIndex <= 1) listState.scrollToItem(0)
+            }
             LazyColumn(
                 Modifier.fillMaxSize(),
+                state = listState,
                 contentPadding = PaddingValues(vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -343,7 +354,7 @@ private fun CurrentStandings(
                         )
                     }
                 }
-                items(board.top, key = { it.nickname }, contentType = { "standing" }) { standing ->
+                items(board.top, key = { it.playerId }, contentType = { "standing" }) { standing ->
                     RankRow(
                         standing = standing,
                         modifier = Modifier

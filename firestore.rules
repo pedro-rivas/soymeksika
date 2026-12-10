@@ -224,16 +224,16 @@ service cloud.firestore {
       allow read: if isAuthenticated();
       allow write: if false;
 
+      // Rankings are public to signed-in players (nicknames and points only). The Enterprise
+      // edition has no request.query in rules, so pages can't be capped here: the app always
+      // asks for at most 100 rows, and count() queries give each player their rank.
       match /leaderboard/{playerId} {
-        allow get: if isAuthenticated();
-        // Ranking pages are bounded so a single query can't pull the whole board.
-        allow list: if isAuthenticated() && request.query.limit <= 100;
+        allow read: if isAuthenticated();
         allow write: if false;
 
         // A player's accepted rounds (score and time), readable like the ranking itself.
         match /rounds/{roundId} {
-          allow get: if isAuthenticated();
-          allow list: if isAuthenticated() && request.query.limit <= 100;
+          allow read: if isAuthenticated();
           allow write: if false;
         }
       }

@@ -20,6 +20,9 @@ val webClientId: String = if (!firebaseConfigured) {
     clients.firstOrNull { it["client_type"] == 3 }?.get("client_id") as String? ?: ""
 }
 
+// Debug-only switch to run against the local Firebase emulators (e.g. 10.0.2.2 from the Android emulator).
+val emulatorHost: String? = (project.findProperty("soymeksika.emulatorHost") as String?)?.takeIf { it.isNotBlank() }
+
 // Google's published sample IDs for AdMob: they always serve test ads.
 val ADMOB_TEST_APP_ID = "ca-app-pub-3940256099942544~3347511713"
 val ADMOB_TEST_REWARDED_ID = "ca-app-pub-3940256099942544/5224354917"
@@ -46,8 +49,13 @@ android {
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$webClientId\"")
         // The Next.js API on Vercel that scores rounds. Override with -Psoymeksika.apiBaseUrl=…
         // (e.g. a preview deployment or http://10.0.2.2:3000 for a local `next dev`).
-        val apiBaseUrl = (project.findProperty("soymeksika.apiBaseUrl") as String?) ?: "https://www.soymeksika.com"
+        val apiBaseUrl = (project.findProperty("soymeksika.apiBaseUrl") as String?)
+            ?: emulatorHost?.let { "http://$it:3000" }
+            ?: "https://www.soymeksika.com"
         buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
+        // Local testing: -Psoymeksika.emulatorHost=10.0.2.2 points Firestore and Auth at the
+        // Firebase emulators and the API at a local `next dev` (debug builds only; see below).
+        buildConfigField("String", "EMULATOR_HOST", "\"\"")
 
         // AdMob. Defaults are Google's sample IDs, which always serve test ads. Pass the real ones
         // for release with -Psoymeksika.admobAppId=ca-app-pub-…~… -Psoymeksika.admobRewardedId=ca-app-pub-…/…
@@ -61,6 +69,7 @@ android {
         debug {
             // Never request real ads from a debug build (Google treats that as invalid traffic).
             buildConfigField("String", "ADMOB_REWARDED_ID", "\"$ADMOB_TEST_REWARDED_ID\"")
+            buildConfigField("String", "EMULATOR_HOST", "\"${emulatorHost.orEmpty()}\"")
         }
         release {
             isMinifyEnabled = true

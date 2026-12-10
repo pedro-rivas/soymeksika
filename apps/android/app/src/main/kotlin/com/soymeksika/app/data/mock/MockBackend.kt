@@ -151,6 +151,9 @@ class MockBackend : AuthRepository, EventRepository, GameRepository, RewardsRepo
     /** Official rounds the player may start without an ad (one free per day, +1 per rewarded ad). */
     private val credits = MutableStateFlow(1)
 
+    /** Official rounds left before an ad is needed (shown on the home card). */
+    val freeRounds: StateFlow<Int> = credits.asStateFlow()
+
     /** Uses one official-round credit; false when the player must watch an ad first. */
     fun takeCredit(): Boolean {
         if (credits.value <= 0) return false

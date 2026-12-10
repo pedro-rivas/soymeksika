@@ -17,6 +17,10 @@ import com.soymeksika.app.data.GameRepository
 import com.soymeksika.app.data.RewardsRepository
 import com.soymeksika.app.data.firebase.CurrentActivity
 import com.soymeksika.app.data.firebase.FirebaseAuthRepository
+import com.soymeksika.app.data.firebase.FirestoreEvents
+import com.soymeksika.app.data.firebase.FirestoreProfiles
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FirebaseFirestore
 import com.soymeksika.app.data.firebase.ApiGameRepository
 import com.soymeksika.app.data.mock.MockBackend
 import com.soymeksika.app.push.Push
@@ -25,7 +29,7 @@ import com.soymeksika.app.push.PushTokens
 /**
  * Manual dependency container. With app/google-services.json (BuildConfig.FIREBASE_ENABLED) the
  * app uses real Firebase phone sign-in, Analytics, Crashlytics and Cloud Messaging; game data is
- * still the mock until the backend exists. Screens and view models only see the interfaces.
+ * scored by the Vercel API and events/rankings are read from Firestore. Screens and view models only see the interfaces.
  */
 class AppContainer(context: Context, currentActivity: CurrentActivity) {
     private val backend = MockBackend()
@@ -38,7 +42,8 @@ class AppContainer(context: Context, currentActivity: CurrentActivity) {
         } else {
             backend
         }
-    val events: EventRepository = backend
+    /** Events and rankings: live from Firestore with Firebase, else the mock. */
+    val events: EventRepository = if (BuildConfig.FIREBASE_ENABLED) FirestoreEvents(backend.freeRounds) else backend
     val rewards: RewardsRepository = backend
     /** Perfil → Sonido y vibración. */
     val gameFeel = GameFeelSettings(context)
@@ -63,6 +68,12 @@ class SoyMeksikaApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // Debug builds made with -Psoymeksika.emulatorHost: use the local Firebase emulators.
+        // Must run before anything touches Auth or Firestore.
+        if (BuildConfig.FIREBASE_ENABLED && BuildConfig.EMULATOR_HOST.isNotEmpty()) {
+            FirebaseAuth.getInstance().useEmulator(BuildConfig.EMULATOR_HOST, 9099)
+            FirebaseFirestore.getInstance(FirestoreProfiles.DATABASE).useEmulator(BuildConfig.EMULATOR_HOST, 8080)
+        }
         if (BuildConfig.FIREBASE_ENABLED) {
             Push.createChannels(this)
             // Debug builds only: print this phone's FCM token so a developer can send it a test push.
