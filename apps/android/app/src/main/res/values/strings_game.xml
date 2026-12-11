@@ -92,7 +92,6 @@
     <string name="rejected_check_1">Más toques por segundo de lo humanamente posible</string>
     <string name="rejected_check_2">Intervalos entre toques demasiado regulares</string>
     <string name="rejected_check_3">Toques donde el botón no estaba</string>
-    <string name="rejected_check_4">Dispositivo o app modificados (Play Integrity)</string>
     <!-- Quantity is the maximum number of warnings (%2$d). -->
     <plurals name="rejected_strike">
         <item quantity="one">Aviso %1$d de %2$d. Con %2$d aviso la cuenta queda fuera del ranking del evento.</item>
@@ -107,17 +106,36 @@
     <!-- Round finished offline (5c) -->
     <string name="offline_title">Se perdió la conexión</string>
     <plurals name="offline_body">
-        <item quantity="one">Tu partida terminó con %1$d punto. La guardamos en el teléfono y la enviamos en cuanto vuelva el internet.</item>
-        <item quantity="many">Tu partida terminó con %1$d puntos. La guardamos en el teléfono y la enviamos en cuanto vuelva el internet.</item>
-        <item quantity="other">Tu partida terminó con %1$d puntos. La guardamos en el teléfono y la enviamos en cuanto vuelva el internet.</item>
+        <item quantity="one">Tu partida terminó con %1$d punto. La enviamos en cuanto vuelva el internet; no salgas de esta pantalla.</item>
+        <item quantity="many">Tu partida terminó con %1$d puntos. La enviamos en cuanto vuelva el internet; no salgas de esta pantalla.</item>
+        <item quantity="other">Tu partida terminó con %1$d puntos. La enviamos en cuanto vuelva el internet; no salgas de esta pantalla.</item>
     </plurals>
     <string name="offline_retrying">Reintentando envío…</string>
-    <string name="offline_valid">Válida hasta 10 min después de terminar</string>
+    <string name="offline_valid">Cuenta si llega en los 5 min después de terminar</string>
     <string name="offline_rules_title">REGLAS DE ESTE CASO</string>
     <string name="offline_rule_1">Si se corta &lt;b>a mitad&lt;/b> de la partida, se pierde (para que nadie se desconecte a propósito).</string>
-    <string name="offline_rule_2">Si se corta &lt;b>al final&lt;/b>, el resultado firmado se envía después.</string>
+    <string name="offline_rule_2">Si se corta &lt;b>al final&lt;/b>, la reenviamos desde esta pantalla durante 5 minutos.</string>
     <string name="offline_rule_3">Si el evento cierra mientras estás sin conexión, solo cuentan partidas iniciadas antes del cierre.</string>
     <string name="offline_retry_now">Reintentar ahora</string>
+    <!-- The server refused the round: it doesn't count (not a connection problem). -->
+    <string name="not_counted_title">Esta partida no contó</string>
+    <plurals name="not_counted_expired">
+        <item quantity="one">Llegó demasiado tarde o empezaste otra partida mientras tanto, así que su %1$d punto no se sumaron.</item>
+        <item quantity="many">Llegó demasiado tarde o empezaste otra partida mientras tanto, así que sus %1$d puntos no se sumaron.</item>
+        <item quantity="other">Llegó demasiado tarde o empezaste otra partida mientras tanto, así que sus %1$d puntos no se sumaron.</item>
+    </plurals>
+    <plurals name="not_counted_event_closed">
+        <item quantity="one">El evento ya cerró y sus resultados son oficiales, así que este %1$d punto no se sumaron.</item>
+        <item quantity="many">El evento ya cerró y sus resultados son oficiales, así que estos %1$d puntos no se sumaron.</item>
+        <item quantity="other">El evento ya cerró y sus resultados son oficiales, así que estos %1$d puntos no se sumaron.</item>
+    </plurals>
+    <string name="not_counted_banned">Tu cuenta está fuera de los rankings, así que esta partida no se sumó.</string>
+    <plurals name="not_counted_other">
+        <item quantity="one">No pudimos registrar esta partida. Sus %1$d punto no se sumaron.</item>
+        <item quantity="many">No pudimos registrar esta partida. Sus %1$d puntos no se sumaron.</item>
+        <item quantity="other">No pudimos registrar esta partida. Sus %1$d puntos no se sumaron.</item>
+    </plurals>
+    <string name="not_counted_ok">Entendido</string>
     <string name="game_minus_one">−1</string>
     <string name="game_streak">Racha ×%1$d</string>
     <string name="game_time_up">¡Tiempo!</string>

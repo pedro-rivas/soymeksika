@@ -6,14 +6,12 @@ import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.AggregateSource
 import com.google.firebase.firestore.CollectionReference
-import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.MetadataChanges
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.Source
-import com.google.firebase.firestore.snapshots
 import com.soymeksika.app.data.EventRepository
 import com.soymeksika.app.data.model.EventStatus
 import com.soymeksika.app.data.model.FinalResults
@@ -34,9 +32,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -107,7 +103,7 @@ class FirestoreEvents(
      * Re-evaluated when any event document changes and again at the next start or end time, so an
      * event turns live (or goes to review) on screen at that moment without a document change.
      */
-    override fun home(): Flow<HomeState> = events.snapshots().flatMapLatest { snap ->
+    override fun home(): Flow<HomeState> = events.watch().flatMapLatest { snap ->
         val times = snap.documents.flatMap { listOfNotNull(it.instant("startsAt"), it.instant("endsAt")) }
         atEachBoundary(times).flatMapLatest { homeFor(snap.documents) }
     }
@@ -159,24 +155,12 @@ class FirestoreEvents(
         val me = uid()
         return combine(
             upcoming.map { e ->
-                joined(e.id).document(me).watch()
+                joined(e.id).document(me).watch(MetadataChanges.INCLUDE)
                     .mapLatest { doc -> UpcomingEvent(e, joined = doc.exists(), joinedCount = joinedCount(e.id)) }
                     // Can't read the join (offline, rules not deployed): still show the event.
                     .catch { emit(UpcomingEvent(e)) }
             },
         ) { it.toList() }
-    }
-
-    /**
-     * Like snapshots(MetadataChanges.INCLUDE), but a failed listen ends the flow with the error.
-     * snapshots() cancels the flow instead, and inside combine() a cancelled input just never
-     * emits, which would leave Home loading forever.
-     */
-    private fun DocumentReference.watch(): Flow<DocumentSnapshot> = callbackFlow {
-        val registration = addSnapshotListener(MetadataChanges.INCLUDE) { snap, error ->
-            if (error != null) close(error) else if (snap != null) trySend(snap)
-        }
-        awaitClose { registration.remove() }
     }
 
     private suspend fun joinedCount(eventId: String): Int =
@@ -185,6 +169,9 @@ class FirestoreEvents(
     override suspend fun setJoined(eventId: String, joined: Boolean) {
         val doc = joined(eventId).document(uid())
         if (joined) {
+            // Already joined (double tap, another phone): a second write would be an update,
+            // which the rules refuse.
+            if (runCatching { doc.get().await().exists() }.getOrDefault(false)) return
             doc.set(mapOf("uid" to uid(), "joinedAt" to FieldValue.serverTimestamp())).await()
         } else {
             doc.delete().await()
@@ -213,7 +200,7 @@ class FirestoreEvents(
     // ---------------------------------------------------------------- ranking
 
     override fun leaderboard(eventId: String): Flow<Leaderboard> {
-        val event = events.document(eventId).snapshots()
+        val event = events.document(eventId).watch()
             .flatMapLatest { doc ->
                 // Also at its start and end time, so the header flips to "En vivo" / review on time.
                 atEachBoundary(listOfNotNull(doc.instant("startsAt"), doc.instant("endsAt")))
@@ -237,7 +224,7 @@ class FirestoreEvents(
     /** Live top [limit], in the server's ranking order. */
     private fun top(eventId: String, limit: Long): Flow<List<Standing>> {
         val me = auth.currentUser?.uid
-        return ranked(eventId, limit).snapshots().map { snap ->
+        return ranked(eventId, limit).watch().map { snap ->
             snap.documents.mapIndexed { i, doc ->
                 Standing(
                     rank = i + 1,
@@ -258,8 +245,8 @@ class FirestoreEvents(
         // MetadataChanges.INCLUDE: also when the same data switches from the phone's cache to the
         // server (back online), so a rank computed offline is redone with the server's count.
         combine(
-            board(eventId).document(uid()).snapshots(MetadataChanges.INCLUDE),
-            ranked(eventId, 10).snapshots(MetadataChanges.INCLUDE),
+            board(eventId).document(uid()).watch(MetadataChanges.INCLUDE),
+            ranked(eventId, 10).watch(MetadataChanges.INCLUDE),
         ) { entry, top10 -> Triple(entry, top10.documents, entry.metadata.isFromCache || top10.metadata.isFromCache) }
             .distinctUntilChanged()
             .mapLatest { (entry, top10, _) ->

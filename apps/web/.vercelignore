@@ -1,6 +1,3 @@
-# Local-only recording assets for /globe — never upload to Vercel.
-dev-assets
-
 # Dev-only country GeoJSON (Animations feature); served locally by next dev.
 public/data
 

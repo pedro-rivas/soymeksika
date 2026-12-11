@@ -9,6 +9,7 @@
  *        [--notify "¡Empezó el Reto Navideño!|Juega ya y sube en el ranking"]
  *   pnpm --filter my-app events update --id reto-navideno [--name …] [--starts …] [--ends …] [--status final] [--rewards …]
  *   pnpm --filter my-app events notify --id reto-navideno --title "…" --body "…"
+ *   pnpm --filter my-app events delete --id prueba --confirm   (an event and everything under it)
  *   pnpm --filter my-app events seed [--player <uid>]   # production-like test data (scripts/seed-data.ts)
  *   pnpm --filter my-app events unseed                  # removes everything seed created
  *
@@ -318,55 +319,79 @@ async function seed() {
   await list();
 }
 
-/** Every document of [collection] (at the root) marked seed: true. */
-async function seededDocs(collection: string): Promise<string[]> {
+/** Every document of [collection] (at the root) where [field] equals [value]. */
+async function docsWhere(collection: string, field: string, value: Value): Promise<string[]> {
   const r = await call('POST', `${base}:runQuery`, {
-    structuredQuery: { from: [{ collectionId: collection }], where: { fieldFilter: { field: { fieldPath: 'seed' }, op: 'EQUAL', value: { booleanValue: true } } } },
+    structuredQuery: { from: [{ collectionId: collection }], where: { fieldFilter: { field: { fieldPath: field }, op: 'EQUAL', value } } },
   });
   return ((r.json as unknown as Array<{ document?: Doc }>) ?? []).flatMap((row) => (row.document ? [row.document.name] : []));
 }
 
+/** Every document of [collection] (at the root) marked seed: true. */
+const seededDocs = (collection: string) => docsWhere(collection, 'seed', bool(true));
+
+/** Every document in a collection (a REST path under /documents), following page tokens. */
+async function allDocs(collectionPath: string): Promise<Doc[]> {
+  const docs: Doc[] = [];
+  let page = '';
+  do {
+    const r = await call('GET', `${base}/${collectionPath}?pageSize=300${page ? `&pageToken=${encodeURIComponent(page)}` : ''}`);
+    docs.push(...((r.json.documents as Doc[] | undefined) ?? []));
+    page = (r.json.nextPageToken as string | undefined) ?? '';
+  } while (page);
+  return docs;
+}
+
+const pathOf = (name: string) => name.split('/documents/')[1];
+
+/**
+ * Deletes an event with everything under it (leaderboard, each player's round history, sign-ups)
+ * and the server round records that point at it. Returns how many documents went.
+ */
+async function wipeEvent(id: string): Promise<number> {
+  const writes: Write[] = [];
+  const entries = await allDocs(`events/${id}/leaderboard`);
+  // Round histories, 10 players at a time.
+  for (let i = 0; i < entries.length; i += 10) {
+    const lists = await Promise.all(entries.slice(i, i + 10).map((entry) => allDocs(`${pathOf(entry.name)}/rounds`)));
+    for (const list of lists) for (const round of list) writes.push({ delete: round.name });
+  }
+  for (const entry of entries) writes.push({ delete: entry.name });
+  // Everyone who joined, real players included: the event itself is going away.
+  for (const doc of await allDocs(`events/${id}/joined`)) writes.push({ delete: doc.name });
+  for (const name of await docsWhere('rounds', 'eventId', txt(id))) writes.push({ delete: name });
+  writes.push({ delete: docName(`events/${id}`) });
+  await commit(writes);
+  return writes.length;
+}
+
 /** Deletes every document marked seed: true: events with their boards, rounds and joins, users, nicknames. */
 async function unseed(print = true) {
-  const r = await call('GET', `${base}/events?pageSize=100`);
-  const seeded = ((r.json.documents as Doc[] | undefined) ?? []).filter((d) => isSeed(d as never));
+  const seeded = (await allDocs('events')).filter((d) => isSeed(d as never));
   let deleted = 0;
-  for (const event of seeded) {
-    const id = event.name.split('/').pop()!;
-    const writes: Write[] = [];
-    let page = '';
-    do {
-      const lb = await call('GET', `${base}/events/${id}/leaderboard?pageSize=300${page ? `&pageToken=${page}` : ''}`);
-      const docs = (lb.json.documents as Doc[] | undefined) ?? [];
-      // Round histories, 10 players at a time.
-      for (let i = 0; i < docs.length; i += 10) {
-        const lists = await Promise.all(docs.slice(i, i + 10).map((entry) => call('GET', `${entry.name.replace(/^.*\/documents/, base)}/rounds?pageSize=300`)));
-        for (const l of lists) for (const round of (l.json.documents as Doc[] | undefined) ?? []) writes.push({ delete: round.name });
-      }
-      for (const entry of docs) writes.push({ delete: entry.name });
-      page = (lb.json.nextPageToken as string | undefined) ?? '';
-    } while (page);
-    // Everyone who joined the test event, real players included: the event itself is going away.
-    page = '';
-    do {
-      const j = await call('GET', `${base}/events/${id}/joined?pageSize=300${page ? `&pageToken=${page}` : ''}`);
-      for (const doc of (j.json.documents as Doc[] | undefined) ?? []) writes.push({ delete: doc.name });
-      page = (j.json.nextPageToken as string | undefined) ?? '';
-    } while (page);
-    writes.push({ delete: event.name });
-    await commit(writes);
-    deleted += writes.length;
-  }
+  for (const event of seeded) deleted += await wipeEvent(event.name.split('/').pop()!);
   const others = [...(await seededDocs('users')), ...(await seededDocs('nicknames'))];
   await commit(others.map((name) => ({ delete: name })));
   deleted += others.length;
   if (print) console.log(`Removed ${seeded.length} test events and ${others.length} test player docs (${deleted} documents).`);
 }
 
-const commands: Record<string, () => Promise<void>> = { list, create, update, notify: notifyCommand, seed, unseed: () => unseed() };
+/** `events delete --id X --confirm`: removes one event (e.g. made while testing) and everything under it. */
+async function deleteCommand() {
+  const id = flag('id');
+  if (!id) throw new EventError(400, 'bad-id', '--id is required.');
+  const event = await call('GET', `${base}/events/${id}`);
+  if (event.status !== 200) throw new EventError(404, 'not-found', `No event "${id}".`);
+  if (!process.argv.includes('--confirm')) {
+    throw new EventError(400, 'confirm', `This deletes "${id}" with its ranking, round history and sign-ups. Add --confirm to go ahead.`);
+  }
+  console.log(`Deleted "${id}" (${await wipeEvent(id)} documents).`);
+}
+
+const commands: Record<string, () => Promise<void>> = { list, create, update, notify: notifyCommand, seed, unseed: () => unseed(), delete: deleteCommand };
 const run = commands[command ?? ''];
 if (!run) {
-  console.log(`Usage: events <list|create|update|notify|seed|unseed> [--emulator] …  (statuses: ${EVENT_STATUSES.join(', ')})`);
+  console.log(`Usage: events <list|create|update|notify|delete|seed|unseed> [--emulator] …  (statuses: ${EVENT_STATUSES.join(', ')})`);
   process.exit(command ? 1 : 0);
 }
 run().then(

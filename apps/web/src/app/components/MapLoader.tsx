@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import Link from "next/link";
 import {
   createPin,
   deletePin,
@@ -144,9 +143,6 @@ export default function MapLoader({ initialPins }: MapLoaderProps) {
             <button type="button" onClick={openModal} className={DEV_PILL}>
               Pin
             </button>
-            <Link href="/flights" className={DEV_PILL}>
-              Vuelos
-            </Link>
           </div>
 
           {modalOpen && (

@@ -11,20 +11,40 @@
  *   events/{eventId}                    name, status ("live"...), startsAt, endsAt
  *   events/{eventId}/leaderboard/{uid}  uid, nickname, total, best, rounds, reachedAt (when total last changed)
  *   events/{eventId}/leaderboard/{uid}/rounds/{roundId}  score, finishedAt — public history of accepted rounds
- *   rounds/{roundId}                    uid, eventId, practice, seed, status, startedAt, ...
- *   users/{uid}                         profile + server fields record, eventsPlayed, strikes, banned
+ *   rounds/{roundId}                    uid, eventId, practice, seed, status, startedAt, expireAt, outcome, ...
+ *   users/{uid}                         profile + server fields record, eventsPlayed, strikes, banned,
+ *                                       activeRoundId, lastRoundStartAt
+ *
+ * Integrity: a player has at most one open round (starting a new one closes the previous), so
+ * rounds can't be played in parallel; starts are spaced at least MIN_START_GAP_MS apart; a
+ * finish re-checks the ban and the event inside its transaction; and finishing the same round
+ * again returns the same result (the app retries when a response is lost).
  */
 import { randomBytes } from 'node:crypto';
 import { FieldValue, Timestamp, type Firestore } from 'firebase-admin/firestore';
 import { FIELD_H, FIELD_W, ROUND_MS, replayRound, type Tap } from '@soymeksika/game-core';
 
 export const MAX_STRIKES = 3;
-/** Network slack after the 60 s round before a finish is refused. */
-export const FINISH_GRACE_MS = 30_000;
+/**
+ * How long after the 60 s round a finish is still accepted: covers a connection that drops right
+ * at the end (the app keeps retrying for this long). Operators: wait this long after an event's
+ * end before setting it to "final".
+ */
+export const FINISH_GRACE_MS = 5 * 60_000;
 /** A human tops out near 15 taps/s; anything far above this is junk input. */
 export const MAX_TAPS = 2_000;
+/** Minimum time between two round starts by the same player. */
+export const MIN_START_GAP_MS = 3_000;
+/** Round documents carry expireAt = startedAt + this, for a Firestore TTL policy. */
+export const ROUND_TTL_MS = 90 * 86_400_000;
 
-type RoundErrorCode = 'unauthenticated' | 'invalid-argument' | 'failed-precondition' | 'permission-denied' | 'not-found';
+type RoundErrorCode =
+  | 'unauthenticated'
+  | 'invalid-argument'
+  | 'failed-precondition'
+  | 'permission-denied'
+  | 'not-found'
+  | 'resource-exhausted';
 
 /** A domain error the API turns into an HTTP error; [reason] tells the app which message to show. */
 export class RoundError extends Error {
@@ -65,6 +85,25 @@ export type FinishRoundResult =
       pointsToNextRank: number | null;
     };
 
+/** What a finish decided, saved on the round so a retried finish returns the same result. */
+type Outcome =
+  | { kind: 'expired' }
+  | { kind: 'banned' }
+  | { kind: 'event-closed' }
+  | { kind: 'practice'; score: number }
+  | { kind: 'rejected'; score: number; strike: number }
+  | {
+      kind: 'accepted';
+      eventId: string;
+      score: number;
+      previousBest: number;
+      best: number;
+      total: number;
+      reachedAt: Timestamp;
+      previousTotal: number;
+      previousReachedAt: Timestamp | null;
+    };
+
 const users = (db: Firestore) => db.collection('users');
 const events = (db: Firestore) => db.collection('events');
 const rounds = (db: Firestore) => db.collection('rounds');
@@ -76,28 +115,55 @@ export async function startRound(db: Firestore, uid: string, data: unknown, now 
     throw new RoundError('invalid-argument', 'bad-event', 'eventId must be a string or null.');
   }
 
-  const user = await users(db).doc(uid).get();
-  if (!user.exists) throw new RoundError('failed-precondition', 'profile-missing', 'Finish your profile first.');
-  if (user.get('banned') === true) throw new RoundError('permission-denied', 'banned', 'This account is out of the rankings.');
-
-  let eventName: string | null = null;
-  let personalBest = (user.get('record') as number | undefined) ?? 0;
-  if (eventId !== null) {
-    const event = await events(db).doc(eventId).get();
-    if (!event.exists) throw new RoundError('not-found', 'event-missing', 'That event does not exist.');
-    const startsAt = event.get('startsAt') as Timestamp | undefined;
-    const endsAt = event.get('endsAt') as Timestamp | undefined;
-    const live = event.get('status') === 'live' && !!startsAt && !!endsAt && now >= startsAt && now < endsAt;
-    if (!live) throw new RoundError('failed-precondition', 'event-not-live', 'That event is not live.');
-    eventName = (event.get('name') as string | undefined) ?? null;
-    const entry = await leaderboard(db, eventId).doc(uid).get();
-    personalBest = (entry.get('best') as number | undefined) ?? 0;
-  }
-
-  const seed = randomBytes(16).toString('hex');
+  const userRef = users(db).doc(uid);
+  const eventRef = eventId !== null ? events(db).doc(eventId) : null;
   const ref = rounds(db).doc();
-  await ref.set({ uid, eventId, practice: eventId === null, seed, status: 'started', startedAt: now });
-  return { roundId: ref.id, seed, eventId, eventName, practice: eventId === null, personalBest };
+  const seed = randomBytes(16).toString('hex');
+
+  return db.runTransaction(async (tx) => {
+    const user = await tx.get(userRef);
+    if (!user.exists) throw new RoundError('failed-precondition', 'profile-missing', 'Finish your profile first.');
+    if (user.get('banned') === true) throw new RoundError('permission-denied', 'banned', 'This account is out of the rankings.');
+    const lastStart = user.get('lastRoundStartAt') as Timestamp | undefined;
+    if (lastStart && Math.abs(now.toMillis() - lastStart.toMillis()) < MIN_START_GAP_MS) {
+      throw new RoundError('resource-exhausted', 'too-fast', 'Wait a moment before starting another round.');
+    }
+
+    let eventName: string | null = null;
+    let personalBest = (user.get('record') as number | undefined) ?? 0;
+    if (eventRef !== null) {
+      const event = await tx.get(eventRef);
+      if (!event.exists) throw new RoundError('not-found', 'event-missing', 'That event does not exist.');
+      const startsAt = event.get('startsAt') as Timestamp | undefined;
+      const endsAt = event.get('endsAt') as Timestamp | undefined;
+      const live = event.get('status') === 'live' && !!startsAt && !!endsAt && now >= startsAt && now < endsAt;
+      if (!live) throw new RoundError('failed-precondition', 'event-not-live', 'That event is not live.');
+      eventName = (event.get('name') as string | undefined) ?? null;
+      const entry = await tx.get(leaderboard(db, eventRef.id).doc(uid));
+      personalBest = (entry.get('best') as number | undefined) ?? 0;
+    }
+
+    // One open round per player: the previous one, if still open, can no longer be finished.
+    const activeId = user.get('activeRoundId') as string | undefined;
+    if (activeId) {
+      const active = await tx.get(rounds(db).doc(activeId));
+      if (active.exists && active.get('status') === 'started') {
+        tx.update(active.ref, { status: 'expired', finishedAt: now, closedBy: 'new-round' });
+      }
+    }
+
+    tx.set(ref, {
+      uid,
+      eventId,
+      practice: eventId === null,
+      seed,
+      status: 'started',
+      startedAt: now,
+      expireAt: Timestamp.fromMillis(now.toMillis() + ROUND_TTL_MS),
+    });
+    tx.update(userRef, { activeRoundId: ref.id, lastRoundStartAt: now });
+    return { roundId: ref.id, seed, eventId, eventName, practice: eventId === null, personalBest };
+  });
 }
 
 export function parseTaps(value: unknown): Tap[] {
@@ -123,16 +189,50 @@ export async function finishRound(db: Firestore, uid: string, data: unknown, now
   const taps = parseTaps((data as { taps?: unknown }).taps);
   const roundRef = rounds(db).doc(roundId);
 
-  const outcome = await db.runTransaction(async (tx) => {
+  const userRef = users(db).doc(uid);
+
+  const outcome: Outcome = await db.runTransaction(async (tx) => {
+    // All reads first (Firestore transactions), then the writes.
     const round = await tx.get(roundRef);
     if (!round.exists || round.get('uid') !== uid) throw new RoundError('not-found', 'round-missing', 'Round not found.');
-    if (round.get('status') !== 'started') throw new RoundError('failed-precondition', 'round-closed', 'Round already finished.');
+    const status = round.get('status') as string;
+    // Finished already (the app retries when the response got lost): same result again.
+    if (status !== 'started') {
+      const previous = round.get('outcome') as Outcome | undefined;
+      if (previous && status !== 'expired') return previous;
+      if (status === 'expired') throw new RoundError('failed-precondition', 'round-expired', 'The round is closed.');
+      throw new RoundError('failed-precondition', 'round-closed', 'Round already finished.');
+    }
+
+    const eventId = round.get('eventId') as string | null;
+    const user = await tx.get(userRef);
+    const event = eventId !== null ? await tx.get(events(db).doc(eventId)) : null;
+    const entryRef = eventId !== null ? leaderboard(db, eventId).doc(uid) : null;
+    const entry = entryRef ? await tx.get(entryRef) : null;
+
+    const closeActive = user.get('activeRoundId') === roundId ? { activeRoundId: FieldValue.delete() } : {};
+    const close = (fields: Record<string, unknown>, result: Outcome) => {
+      tx.update(roundRef, { ...fields, outcome: result });
+      if (Object.keys(closeActive).length) tx.update(userRef, closeActive);
+      return result;
+    };
 
     const startedAt = round.get('startedAt') as Timestamp;
     const elapsed = now.toMillis() - startedAt.toMillis();
     if (elapsed > ROUND_MS + FINISH_GRACE_MS) {
       tx.update(roundRef, { status: 'expired', finishedAt: now });
-      return { kind: 'expired' as const };
+      if (Object.keys(closeActive).length) tx.update(userRef, closeActive);
+      return { kind: 'expired' };
+    }
+    if (eventId !== null && user.get('banned') === true) {
+      tx.update(roundRef, { status: 'expired', finishedAt: now, closedBy: 'banned' });
+      return { kind: 'banned' };
+    }
+    // Results are official once the event is final: no more points after that.
+    if (event !== null && (!event.exists || event.get('status') === 'final')) {
+      tx.update(roundRef, { status: 'expired', finishedAt: now, closedBy: 'event-closed' });
+      if (Object.keys(closeActive).length) tx.update(userRef, closeActive);
+      return { kind: 'event-closed' };
     }
 
     const replay = replayRound(round.get('seed') as string, taps);
@@ -141,25 +241,19 @@ export async function finishRound(db: Firestore, uid: string, data: unknown, now
     const flags: string[] = [...replay.flags];
     if (lastTap > elapsed + 2_000) flags.push('tap_in_future');
 
-    const eventId = round.get('eventId') as string | null;
     const base = { finishedAt: now, hits: replay.hits, misses: replay.misses, tapCount: taps.length, peakTapsPerSecond: replay.peakTapsPerSecond };
 
-    if (eventId === null) {
-      tx.update(roundRef, { ...base, status: 'finished', score: replay.score });
-      return { kind: 'practice' as const, score: replay.score };
+    if (eventId === null || entryRef === null || entry === null) {
+      return close({ ...base, status: 'finished', score: replay.score }, { kind: 'practice', score: replay.score });
     }
 
-    const userRef = users(db).doc(uid);
-    const user = await tx.get(userRef);
     if (flags.length > 0) {
       const strike = Math.min(((user.get('strikes') as number | undefined) ?? 0) + 1, MAX_STRIKES);
-      tx.update(roundRef, { ...base, status: 'rejected', score: 0, flags });
-      tx.update(userRef, { strikes: strike, ...(strike >= MAX_STRIKES ? { banned: true } : {}) });
-      return { kind: 'rejected' as const, score: replay.hits, strike };
+      tx.update(userRef, { strikes: strike, ...(strike >= MAX_STRIKES ? { banned: true } : {}), ...closeActive });
+      tx.update(roundRef, { ...base, status: 'rejected', score: 0, flags, outcome: { kind: 'rejected', score: replay.hits, strike } });
+      return { kind: 'rejected', score: replay.hits, strike };
     }
 
-    const entryRef = leaderboard(db, eventId).doc(uid);
-    const entry = await tx.get(entryRef);
     const previousBest = (entry.get('best') as number | undefined) ?? 0;
     const previousTotal = (entry.get('total') as number | undefined) ?? 0;
     const previousReachedAt = (entry.get('reachedAt') as Timestamp | undefined) ?? null;
@@ -168,8 +262,19 @@ export async function finishRound(db: Firestore, uid: string, data: unknown, now
     const best = Math.max(previousBest, score);
     // A 0-point round doesn't move the total, so it keeps the earlier tie-break time.
     const reachedAt = score > 0 || !previousReachedAt ? now : previousReachedAt;
+    const result: Outcome = {
+      kind: 'accepted',
+      eventId,
+      score,
+      previousBest,
+      best,
+      total,
+      reachedAt,
+      previousTotal,
+      previousReachedAt: entry.exists ? previousReachedAt : null,
+    };
 
-    tx.update(roundRef, { ...base, status: 'accepted', score });
+    tx.update(roundRef, { ...base, status: 'accepted', score, outcome: result });
     // Public history: other players can open this player and see each round's score and time.
     tx.set(entryRef.collection('rounds').doc(roundId), { score, finishedAt: now });
     tx.set(entryRef, {
@@ -183,23 +288,18 @@ export async function finishRound(db: Firestore, uid: string, data: unknown, now
     tx.update(userRef, {
       record: Math.max((user.get('record') as number | undefined) ?? 0, score),
       ...(entry.exists ? {} : { eventsPlayed: FieldValue.increment(1) }),
+      ...closeActive,
     });
-    return {
-      kind: 'accepted' as const,
-      eventId,
-      score,
-      previousBest,
-      best,
-      total,
-      reachedAt,
-      previousTotal,
-      previousReachedAt: entry.exists ? previousReachedAt : null,
-    };
+    return result;
   });
 
   switch (outcome.kind) {
     case 'expired':
       throw new RoundError('failed-precondition', 'round-expired', 'The round ended too long ago.');
+    case 'banned':
+      throw new RoundError('permission-denied', 'banned', 'This account is out of the rankings.');
+    case 'event-closed':
+      throw new RoundError('failed-precondition', 'event-closed', 'The event is over; its results are final.');
     case 'practice':
       return { status: 'practice', score: outcome.score };
     case 'rejected':

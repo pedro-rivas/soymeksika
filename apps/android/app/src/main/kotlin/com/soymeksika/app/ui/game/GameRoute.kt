@@ -103,6 +103,7 @@ fun GameRoute(eventId: String?, onExit: () -> Unit, onOpenLeaderboard: (eventId:
                 onAppeal = { appeal(context, s.roundId) },
             )
             is RoundOutcome.PendingUpload -> OfflineScreen(outcome.score, s.retrying, onRetry = viewModel::retryUpload)
+            is RoundOutcome.NotCounted -> NotCountedScreen(outcome, onExit = onExit)
         }
         GameUiState.AdLoading -> AdLoadingScreen(onClose = viewModel::closeAd)
         is GameUiState.AdUnavailable -> AdUnavailableScreen(s.reason, s.secondsLeft, onRetry = viewModel::watchAd, onExit = onExit)

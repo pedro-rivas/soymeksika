@@ -50,7 +50,7 @@
     <string name="auth_setup_nick_label">Apodo público</string>
     <string name="auth_setup_nick_rules">De 3 a 20 caracteres: letras, números y guion bajo (_).</string>
     <string name="auth_setup_nick_too_short">Mínimo 3 caracteres.</string>
-    <string name="auth_setup_nick_bad_chars">Solo letras, números y guion bajo (_). Sin espacios.</string>
+    <string name="auth_setup_nick_bad_chars">Solo letras, números y guion bajo (_). Sin espacios; la ñ y los acentos van en minúscula.</string>
     <string name="auth_setup_nick_checking">Revisando…</string>
     <string name="auth_setup_nick_available">Disponible</string>
     <string name="auth_setup_nick_taken">Ocupado. Prueba con otro.</string>
@@ -89,7 +89,7 @@
     <string name="profile_sign_out_body">Tus récords y trofeos se quedan guardados. Para volver, entra otra vez con tu cuenta de Google.</string>
     <string name="profile_sign_out_confirm">Cerrar sesión</string>
     <string name="profile_delete_title">¿Eliminar tu cuenta?</string>
-    <string name="profile_delete_body">Esto es permanente y no se puede deshacer. Borraremos tu apodo, tus récords, trofeos e insignias, y saldrás de todos los rankings.</string>
+    <string name="profile_delete_body">Esto es permanente y no se puede deshacer. Borraremos tu cuenta, tu apodo, tus récords, trofeos e insignias y tus inscripciones. En los rankings aparecerás como «jugador eliminado».</string>
     <string name="profile_delete_confirm">Eliminar para siempre</string>
 
     <!-- Demo mode (debug builds only) -->

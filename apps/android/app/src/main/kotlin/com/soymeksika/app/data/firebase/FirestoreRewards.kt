@@ -7,7 +7,6 @@ import com.google.firebase.firestore.AggregateSource
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
-import com.google.firebase.firestore.snapshots
 import com.soymeksika.app.data.RewardsRepository
 import com.soymeksika.app.data.model.Badge
 import com.soymeksika.app.data.model.BadgeKind
@@ -70,7 +69,7 @@ class FirestoreRewards(
     }
 
     /** The player's results in every event; recomputed when the events collection changes. */
-    private fun history(): Flow<List<Played>> = events.snapshots().mapLatest { snap -> myHistory(snap.documents) }
+    private fun history(): Flow<List<Played>> = events.watch().mapLatest { snap -> myHistory(snap.documents) }
 
     /** One played event: where you finished and with what. */
     private data class Played(val eventId: String, val eventName: String, val endsAt: Instant, val final: Boolean, val rank: Int, val total: Int, val best: Int)

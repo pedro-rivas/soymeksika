@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { initializeApp } from 'firebase-admin/app';
 import { Timestamp, getFirestore, type Firestore } from 'firebase-admin/firestore';
 import { RoundSim, ROUND_MS, type Tap } from '@soymeksika/game-core';
-import { RoundError, finishRound, startRound } from './rounds';
+import { FINISH_GRACE_MS, RoundError, finishRound, startRound } from './rounds';
 
 let db: Firestore;
 let n = 0;
@@ -135,16 +135,52 @@ test('bot-like taps are rejected, add nothing, add a strike, and three strikes b
   assert.equal((await db.collection(`events/${eventId}/leaderboard/${uid}/rounds`).get()).size, 0);
 });
 
-test('a round cannot be finished twice or too late', async () => {
+test('finishing twice returns the same result (lost responses are retried); too late is refused', async () => {
   const { uid, eventId } = await setup();
   const r = await startRound(db, uid, { eventId }, at(0));
-  await finishRound(db, uid, { roundId: r.roundId, taps: play(r.seed, 10) }, at(ROUND_MS));
-  await assert.rejects(finishRound(db, uid, { roundId: r.roundId, taps: [] }, at(ROUND_MS + 1)), (e: RoundError) => e.reason === 'round-closed');
+  const first = await finishRound(db, uid, { roundId: r.roundId, taps: play(r.seed, 10) }, at(ROUND_MS));
+  const again = await finishRound(db, uid, { roundId: r.roundId, taps: [] }, at(ROUND_MS + 1));
+  assert.deepEqual(again, first);
+  assert.equal((await db.doc(`events/${eventId}/leaderboard/${uid}`).get()).get('total'), 10); // counted once
 
-  const late = await startRound(db, uid, { eventId }, at(0));
-  await assert.rejects(finishRound(db, uid, { roundId: late.roundId, taps: [] }, at(ROUND_MS + 31_000)), (e: RoundError) => e.reason === 'round-expired');
+  const late = await startRound(db, uid, { eventId }, at(100_000));
+  await assert.rejects(finishRound(db, uid, { roundId: late.roundId, taps: [] }, at(100_000 + ROUND_MS + FINISH_GRACE_MS + 1_000)), (e: RoundError) => e.reason === 'round-expired');
   const entry = await db.doc(`events/${eventId}/leaderboard/${uid}`).get();
   assert.equal(entry.get('total'), 10); // the late round added nothing
+});
+
+test('one open round per player: starting another closes the previous one', async () => {
+  const { uid, eventId } = await setup();
+  const a = await startRound(db, uid, { eventId }, at(0));
+  const b = await startRound(db, uid, { eventId }, at(5_000));
+  await assert.rejects(finishRound(db, uid, { roundId: a.roundId, taps: play(a.seed, 30) }, at(ROUND_MS)), (e: RoundError) => e.reason === 'round-expired');
+  const res = await finishRound(db, uid, { roundId: b.roundId, taps: play(b.seed, 20) }, at(5_000 + ROUND_MS));
+  assert.equal(res.status === 'accepted' && res.total, 20);
+  const user = await db.doc(`users/${uid}`).get();
+  assert.equal(user.get('activeRoundId'), undefined);
+  const round = await db.doc(`rounds/${b.roundId}`).get();
+  assert.ok((round.get('expireAt') as Timestamp).toMillis() > at(0).toMillis());
+});
+
+test('starts too close together are refused', async () => {
+  const { uid } = await setup();
+  await startRound(db, uid, { eventId: null }, at(0));
+  await assert.rejects(startRound(db, uid, { eventId: null }, at(1_000)), (e: RoundError) => e.reason === 'too-fast' && e.code === 'resource-exhausted');
+  await startRound(db, uid, { eventId: null }, at(3_000));
+});
+
+test('no points once the event is final, nor for a player banned mid-round', async () => {
+  const { uid, eventId } = await setup();
+  const r = await startRound(db, uid, { eventId }, at(0));
+  await db.doc(`events/${eventId}`).update({ status: 'final' });
+  await assert.rejects(finishRound(db, uid, { roundId: r.roundId, taps: play(r.seed, 30) }, at(ROUND_MS)), (e: RoundError) => e.reason === 'event-closed');
+  assert.equal((await db.doc(`events/${eventId}/leaderboard/${uid}`).get()).exists, false);
+
+  const other = await setup();
+  const r2 = await startRound(db, other.uid, { eventId: other.eventId }, at(0));
+  await db.doc(`users/${other.uid}`).update({ banned: true });
+  await assert.rejects(finishRound(db, other.uid, { roundId: r2.roundId, taps: play(r2.seed, 30) }, at(ROUND_MS)), (e: RoundError) => e.reason === 'banned');
+  assert.equal((await db.doc(`events/${other.eventId}/leaderboard/${other.uid}`).get()).exists, false);
 });
 
 test("a player cannot finish someone else's round", async () => {

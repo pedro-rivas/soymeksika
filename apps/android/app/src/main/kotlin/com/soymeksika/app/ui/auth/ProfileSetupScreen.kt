@@ -65,11 +65,20 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 private const val NICK_MIN = 3
 private const val NICK_MAX = 20
 private const val CHECK_DEBOUNCE_MS = 400L
-private val NickChars = Regex("[\\p{L}\\p{Nd}_]*")
+/** Same as firestore.rules: Latin letters, lower-case ñ and accented vowels, digits, underscore. */
+private val NickChars = Regex("[A-Za-z0-9_ñáéíóúü]*")
+
+/** Names nobody may take (firestore.rules refuses them too). */
+private val ReservedNicknames = setOf(
+    "admin", "administrador", "administracion", "administración", "soymeksika", "soy_meksika",
+    "moderador", "moderacion", "moderación", "mod", "soporte", "support", "oficial", "staff",
+    "sistema", "system", "root", "jugador", "jugador_eliminado", "eliminado",
+)
 
 enum class NicknameStatus { Empty, TooShort, InvalidChars, Checking, Available, Taken, CheckFailed }
 
@@ -101,6 +110,7 @@ class ProfileSetupViewModel(private val auth: AuthRepository) : ViewModel() {
             nickname.isEmpty() -> NicknameStatus.Empty
             !NickChars.matches(nickname) -> NicknameStatus.InvalidChars
             nickname.length < NICK_MIN -> NicknameStatus.TooShort
+            nickname.lowercase(Locale.ROOT) in ReservedNicknames -> NicknameStatus.Taken
             else -> NicknameStatus.Checking
         }
         _state.update { it.copy(nickname = nickname, nicknameStatus = localStatus, error = null) }

@@ -7,24 +7,21 @@
     "build": "next build --webpack",
     "start": "next start",
     "lint": "eslint",
-    "test:rounds": "npx -y firebase-tools@latest emulators:exec --config ../../firebase.json --only firestore,auth --project demo-soymeksika \"node --import tsx --test src/lib/rounds/*.test.ts\"",
-    "test:notifications": "npx -y firebase-tools@latest emulators:exec --config ../../firebase.json --only firestore,auth --project demo-soymeksika \"node --import tsx --test src/lib/notifications/*.test.ts\"",
-    "test:events": "npx -y firebase-tools@latest emulators:exec --config ../../firebase.json --only firestore,auth --project demo-soymeksika \"node --import tsx --test src/lib/events/*.test.ts\"",
-    "events": "node --import tsx scripts/events.ts"
+    "test:rounds": "npx -y firebase-tools@15.39.0 emulators:exec --config ../../firebase.json --only firestore,auth --project demo-soymeksika \"node --import tsx --test src/lib/rounds/*.test.ts\"",
+    "test:notifications": "npx -y firebase-tools@15.39.0 emulators:exec --config ../../firebase.json --only firestore,auth --project demo-soymeksika \"node --import tsx --test src/lib/notifications/*.test.ts\"",
+    "test:events": "npx -y firebase-tools@15.39.0 emulators:exec --config ../../firebase.json --only firestore,auth --project demo-soymeksika \"node --import tsx --test src/lib/events/*.test.ts\"",
+    "events": "node --import tsx scripts/events.ts",
+    "test:account": "npx -y firebase-tools@15.39.0 emulators:exec --config ../../firebase.json --only firestore,auth --project demo-soymeksika \"node --import tsx --test src/lib/account/*.test.ts\"",
+    "test": "npx -y firebase-tools@15.39.0 emulators:exec --config ../../firebase.json --only firestore,auth --project demo-soymeksika \"node --import tsx --test src/lib/**/*.test.ts\""
   },
   "dependencies": {
-    "@ai-sdk/openai": "^4.0.42",
     "@soymeksika/game-core": "workspace:*",
     "@vercel/analytics": "^2.0.1",
-    "ai": "^7.0.66",
-    "fast-flights-ts": "^4.1.0",
     "firebase-admin": "^14.6.0",
     "maplibre-gl": "^6.4.0",
     "next": "16.3.1",
     "react": "19.2.8",
-    "react-dom": "19.2.8",
-    "react-globe.gl": "^2.38.0",
-    "three": "^0.185.1"
+    "react-dom": "19.2.8"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
@@ -32,7 +29,6 @@
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
-    "@types/three": "^0.185.4",
     "babel-plugin-react-compiler": "1.0.0",
     "eslint": "^9",
     "eslint-config-next": "16.3.1",
