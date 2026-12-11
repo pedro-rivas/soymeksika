@@ -3,6 +3,8 @@ package com.soymeksika.app.data.mock
 import com.soymeksika.app.data.AuthRepository
 import com.soymeksika.app.data.EventRepository
 import com.soymeksika.app.data.GameRepository
+import com.soymeksika.app.data.InMemoryRoundCredits
+import com.soymeksika.app.data.RoundCredits
 import com.soymeksika.app.data.NoPlaysLeftException
 import com.soymeksika.app.data.RewardsRepository
 import com.soymeksika.app.data.model.AdResult
@@ -47,7 +49,12 @@ import java.util.UUID
  * In-memory stand-in for Firebase sign-in and the Next.js API. One instance backs all four repositories
  * so a round you play really moves you up the mock leaderboard.
  */
-class MockBackend : AuthRepository, EventRepository, GameRepository, RewardsRepository {
+class MockBackend(
+    /** Official-round credits; saved on the phone in real builds. */
+    private val roundCredits: RoundCredits = InMemoryRoundCredits(),
+    /** Demo profile numbers (record, events, trophies). Off for real accounts, which get theirs from Firestore. */
+    demoProfile: Boolean = true,
+) : AuthRepository, EventRepository, GameRepository, RewardsRepository {
 
     private val now: Instant = Instant.now()
 
@@ -135,10 +142,10 @@ class MockBackend : AuthRepository, EventRepository, GameRepository, RewardsRepo
             nickname = "taquero_veloz",
             accountLabel = "+52 •• •••• 5678",
             state = MxState.JAL.label,
-            record = 87,
-            eventsPlayed = 4,
-            trophies = 3,
-            newBadges = 1,
+            record = if (demoProfile) 87 else 0,
+            eventsPlayed = if (demoProfile) 4 else 0,
+            trophies = if (demoProfile) 3 else 0,
+            newBadges = if (demoProfile) 1 else 0,
             notificationsOn = true,
         ),
     )
@@ -162,24 +169,17 @@ class MockBackend : AuthRepository, EventRepository, GameRepository, RewardsRepo
         me.update { it.copy(nickname = nickname, state = state, notificationsOn = notifications, accountLabel = accountLabel) }
     }
 
-    /** Official rounds the player may start without an ad (one free per day, +1 per rewarded ad). */
-    private val credits = MutableStateFlow(1)
-
     /** Official rounds left before an ad is needed (shown on the home card). */
-    val freeRounds: StateFlow<Int> = credits.asStateFlow()
+    val freeRounds: StateFlow<Int> = roundCredits.available
 
     /** Uses one official-round credit; false when the player must watch an ad first. */
-    fun takeCredit(): Boolean {
-        if (credits.value <= 0) return false
-        credits.update { it - 1 }
-        return true
-    }
+    fun takeCredit(): Boolean = roundCredits.take()
 
     /** Gives a credit back (the round could not start). */
-    fun refundCredit() = credits.update { it + 1 }
+    fun refundCredit() = roundCredits.refund()
 
     /** One more official round, for watching a rewarded ad to the end. */
-    fun grantAdCredit() = credits.update { it + 1 }
+    fun grantAdCredit() = roundCredits.grant()
     private var strikes = 0
 
     override suspend fun signInWithGoogle(): GoogleSignInResult {
@@ -369,7 +369,7 @@ class MockBackend : AuthRepository, EventRepository, GameRepository, RewardsRepo
             UpcomingEvent(e, joined = mine, joinedCount = (if (e.id == upcomingEvent.id) 312 else 48) + if (mine) 1 else 0)
         }
 
-    override fun home(): Flow<HomeState> = combine(DemoSettings.home, me, credits, joinedEvents) { scenario, _, freeRounds, joined ->
+    override fun home(): Flow<HomeState> = combine(DemoSettings.home, me, roundCredits.available, joinedEvents) { scenario, _, freeRounds, joined ->
         val upcoming = upcomingList(joined)
         when (scenario) {
             DemoSettings.HomeScenario.LIVE -> HomeState.Live(
@@ -509,8 +509,7 @@ class MockBackend : AuthRepository, EventRepository, GameRepository, RewardsRepo
     override suspend fun startRound(eventId: String?): Result<RoundTicket> {
         latency()
         if (eventId != null) {
-            if (credits.value <= 0) return Result.failure(NoPlaysLeftException())
-            credits.update { it - 1 }
+            if (!roundCredits.take()) return Result.failure(NoPlaysLeftException())
         }
         return Result.success(
             RoundTicket(
@@ -566,7 +565,7 @@ class MockBackend : AuthRepository, EventRepository, GameRepository, RewardsRepo
         delay(DemoSettings.AD_MS)
         return when (DemoSettings.ad.value) {
             DemoSettings.AdScenario.REWARDED -> {
-                credits.update { it + 1 } // the server's SSV callback grants the round
+                roundCredits.grant()
                 AdResult.Rewarded
             }
             DemoSettings.AdScenario.NO_FILL -> AdResult.NoFill

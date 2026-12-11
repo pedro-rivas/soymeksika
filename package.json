@@ -6,11 +6,10 @@
     "dev": "turbo run dev",
     "lint": "turbo run lint",
     "format": "prettier --write \"**/*.{ts,tsx,md}\"",
-    "deploy": "vercel --cwd apps/web",
-    "deploy:prod": "vercel --cwd apps/web --prod",
     "android:build": "cd apps/android && ./gradlew :app:assembleDebug",
     "android:test": "cd apps/android && ./gradlew :core:game:test",
-    "game:vectors": "pnpm --filter @soymeksika/game-core vectors"
+    "game:vectors": "pnpm --filter @soymeksika/game-core vectors",
+    "test:web": "pnpm --filter my-app test"
   },
   "devDependencies": {
     "prettier": "^3.5.3",
@@ -18,6 +17,6 @@
   },
   "packageManager": "pnpm@10.9.0",
   "engines": {
-    "node": ">=18"
+    "node": "22.x"
   }
 }

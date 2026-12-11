@@ -45,7 +45,9 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -60,6 +62,7 @@ import com.soymeksika.app.BuildConfig
 import com.soymeksika.app.R
 import com.soymeksika.app.appContainer
 import com.soymeksika.app.data.AuthRepository
+import com.soymeksika.app.data.firebase.AccountDeletionException
 import com.soymeksika.app.data.mock.DemoSettings
 import com.soymeksika.app.data.model.Player
 import com.soymeksika.app.data.model.Session
@@ -89,17 +92,20 @@ data class ProfileUiState(
     val dialog: ProfileDialog? = null,
     /** Sign-out or deletion in progress. */
     val working: Boolean = false,
+    /** Why the last confirmed action failed (e.g. no connection while deleting the account). */
+    val error: String? = null,
     val demo: DemoState,
 )
 
 class ProfileViewModel(private val auth: AuthRepository) : ViewModel() {
     private val dialog = MutableStateFlow<ProfileDialog?>(null)
     private val working = MutableStateFlow(false)
+    private val error = MutableStateFlow<String?>(null)
 
     private val demo = combine(DemoSettings.home, DemoSettings.ad, DemoSettings.round, ::DemoState)
 
-    val state: StateFlow<ProfileUiState> = combine(auth.session, dialog, working, demo) { session, dialog, working, demo ->
-        ProfileUiState(player = (session as? Session.SignedIn)?.player, dialog = dialog, working = working, demo = demo)
+    val state: StateFlow<ProfileUiState> = combine(auth.session, dialog, working, error, demo) { session, dialog, working, error, demo ->
+        ProfileUiState(player = (session as? Session.SignedIn)?.player, dialog = dialog, working = working, error = error, demo = demo)
     }.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5_000),
@@ -114,11 +120,15 @@ class ProfileViewModel(private val auth: AuthRepository) : ViewModel() {
     }
 
     fun showDialog(which: ProfileDialog) {
+        error.value = null
         dialog.value = which
     }
 
     fun dismissDialog() {
-        if (!working.value) dialog.value = null
+        if (!working.value) {
+            dialog.value = null
+            error.value = null
+        }
     }
 
     /** Runs the confirmed action. The session then flips to SignedOut and navigation leaves. */
@@ -126,6 +136,7 @@ class ProfileViewModel(private val auth: AuthRepository) : ViewModel() {
         val which = dialog.value ?: return
         if (working.value) return
         working.value = true
+        error.value = null
         viewModelScope.launch {
             try {
                 when (which) {
@@ -133,6 +144,9 @@ class ProfileViewModel(private val auth: AuthRepository) : ViewModel() {
                     ProfileDialog.DeleteAccount -> auth.deleteAccount()
                 }
                 dialog.value = null
+            } catch (e: AccountDeletionException) {
+                // Still signed in: the dialog stays open and says what went wrong.
+                error.value = e.message
             } finally {
                 working.value = false
             }
@@ -287,6 +301,7 @@ fun ProfileScreen(state: ProfileUiState, showDemo: Boolean, actions: ProfileActi
             confirm = stringResource(R.string.profile_delete_confirm),
             destructive = true,
             working = state.working,
+            error = state.error,
             onConfirm = actions.onConfirmDialog,
             onDismiss = actions.onDismissDialog,
         )
@@ -417,6 +432,7 @@ private fun ConfirmDialog(
     working: Boolean,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
+    error: String? = null,
 ) {
     val colors = LocalSoyColors.current
     val confirmColor = if (destructive) colors.danger else colors.rosaLight
@@ -428,7 +444,19 @@ private fun ConfirmDialog(
             null
         },
         title = { Text(title, style = MaterialTheme.typography.headlineSmall) },
-        text = { Text(body, style = MaterialTheme.typography.bodyMedium) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(body, style = MaterialTheme.typography.bodyMedium)
+                if (error != null) {
+                    Text(
+                        error,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.danger,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                }
+            }
+        },
         confirmButton = {
             TextButton(onClick = onConfirm, enabled = !working, modifier = Modifier.heightIn(min = 48.dp)) {
                 if (working) {

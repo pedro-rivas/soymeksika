@@ -67,15 +67,6 @@ class FirestoreProfiles(private val db: FirebaseFirestore = FirebaseFirestore.ge
             .await()
     }
 
-    /** Deletes the profile and releases the nickname in one batch (the rules require both). */
-    suspend fun delete(uid: String, nickname: String) {
-        db.batch()
-            .delete(db.collection(USERS).document(uid))
-            .delete(db.collection(NICKNAMES).document(lower(nickname)))
-            .commit()
-            .await()
-    }
-
     private fun lower(nickname: String) = nickname.lowercase(Locale.ROOT)
 
     companion object {

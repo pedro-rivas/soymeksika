@@ -319,7 +319,6 @@ internal fun RejectedScreen(
                     AnnotatedString(stringResource(R.string.rejected_check_1)),
                     AnnotatedString(stringResource(R.string.rejected_check_2)),
                     AnnotatedString(stringResource(R.string.rejected_check_3)),
-                    AnnotatedString(stringResource(R.string.rejected_check_4)),
                 ),
             )
             Row(
@@ -340,6 +339,34 @@ internal fun RejectedScreen(
         actions = {
             SoyButton(stringResource(R.string.rejected_ok), onClick = onAcknowledge)
             SoyTextButton(stringResource(R.string.rejected_appeal), onClick = onAppeal)
+        },
+    )
+}
+
+// ------------------------------------------------------------------ not counted (server said no)
+
+@Composable
+internal fun NotCountedScreen(outcome: RoundOutcome.NotCounted, onExit: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = LocalSoyColors.current
+    val body = when (outcome.reason) {
+        "round-expired", "round-closed", "round-missing" -> pluralStringResource(R.plurals.not_counted_expired, outcome.score, outcome.score)
+        "event-closed", "event-not-live" -> pluralStringResource(R.plurals.not_counted_event_closed, outcome.score, outcome.score)
+        "banned" -> stringResource(R.string.not_counted_banned)
+        else -> pluralStringResource(R.plurals.not_counted_other, outcome.score, outcome.score)
+    }
+    ResultLayout(
+        modifier = modifier,
+        content = {
+            StatusHeader(
+                icon = GameIcons.Info,
+                iconTint = colors.gold,
+                iconBackground = colors.surface,
+                title = stringResource(R.string.not_counted_title),
+                body = body,
+            )
+        },
+        actions = {
+            SoyButton(stringResource(R.string.not_counted_ok), onClick = onExit)
         },
     )
 }

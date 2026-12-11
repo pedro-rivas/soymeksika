@@ -20,7 +20,8 @@ rules_version = '2';
 //   - createdAt: timestamp (required, == request.time on create, immutable)
 //   - updatedAt: timestamp (required, == request.time on every write)
 // Fields written only by the server (never by the app):
-//   - record: int, eventsPlayed: int, trophies: int, strikes: int, banned: bool
+//   - record: int, eventsPlayed: int, trophies: int, strikes: int, banned: bool,
+//     activeRoundId: string, lastRoundStartAt: timestamp (one open round at a time)
 // Contains the player's private settings, so only the owner can read it.
 //
 // Subcollection: users/{uid}/devices
@@ -35,7 +36,8 @@ rules_version = '2';
 // Document ID: nicknameLower (lower-cased nickname)
 // Fields:
 //   - uid: string (required, == owner's uid, immutable) - who holds the nickname
-// Reserves a nickname so it is unique. Created and deleted together with the users doc.
+// Reserves a nickname so it is unique. Created together with the users doc; released only by
+// the server when the account is deleted (DELETE /api/account).
 //
 // Collection: events
 // Document ID: event slug (e.g. "reto-navideno")
@@ -112,15 +114,27 @@ service cloud.firestore {
 
     // Fields only the server writes on users/{uid}.
     function userServerFields() {
-      return ['record', 'eventsPlayed', 'trophies', 'strikes', 'banned'];
+      return ['record', 'eventsPlayed', 'trophies', 'strikes', 'banned',
+              'activeRoundId', 'lastRoundStartAt'];
     }
 
-    // 3-20 letters (any language, e.g. "ñ"), digits or underscore.
+    // 3-20 Latin letters (plus lower-case ñ and accented vowels), digits or underscore. No
+    // other scripts, so lookalikes such as a Cyrillic "а" can't imitate another name. Capital
+    // Ñ/Á/... are left out because rules' lower() only lower-cases A-Z, so nicknameLower
+    // couldn't be checked for them.
     function isValidNickname(value) {
       return value is string
         && value.size() >= 3
         && value.size() <= 20
-        && value.matches('^[\\p{L}\\p{N}_]+$');
+        && value.matches('^[A-Za-z0-9_ñáéíóúü]+$');
+    }
+
+    // Names nobody may take (compared in lower case).
+    function isReservedNickname(nicknameLower) {
+      return nicknameLower in ['admin', 'administrador', 'administracion', 'administración',
+        'soymeksika', 'soy_meksika', 'moderador', 'moderacion', 'moderación', 'mod',
+        'soporte', 'support', 'oficial', 'staff', 'sistema', 'system', 'root',
+        'jugador', 'jugador_eliminado', 'eliminado'];
     }
 
     // ===============================================================
@@ -132,6 +146,7 @@ service cloud.firestore {
         && isValidNickname(data.nickname)
         && data.nicknameLower is string
         && data.nicknameLower == data.nickname.lower()
+        && !isReservedNickname(data.nicknameLower)
         && (data.state == null || (data.state is string && data.state.size() >= 1 && data.state.size() <= 40))
         && data.notifications is bool
         && data.ageConfirmed == true
@@ -179,7 +194,8 @@ service cloud.firestore {
         && data.uid is string
         && data.uid == request.auth.uid
         && isValidNickname(nicknameLower)
-        && nicknameLower == nicknameLower.lower();
+        && nicknameLower == nicknameLower.lower()
+        && !isReservedNickname(nicknameLower);
     }
 
     // ===============================================================
@@ -206,9 +222,9 @@ service cloud.firestore {
         && areImmutableFieldsUnchanged(['nickname', 'nicknameLower', 'ageConfirmed',
                                         'rulesAcceptedVersion', 'createdAt'].concat(userServerFields()));
 
-      // Account deletion: the nickname reservation must be deleted in the same batch.
-      allow delete: if isOwner(userId)
-        && !existsAfter(nicknamePath(resource.data.nicknameLower));
+      // Account deletion goes through the server (DELETE /api/account), which also cleans the
+      // player's rankings and sign-ups. Never from the app: that would also wipe a ban.
+      allow delete: if false;
 
       // This player's phones and their push tokens. Saved on sign-in, removed on sign-out.
       match /devices/{deviceId} {
@@ -237,11 +253,8 @@ service cloud.firestore {
       // Reservations never change hands.
       allow update: if false;
 
-      // Only by its holder, and only while deleting their profile in the same batch,
-      // so a profile never ends up pointing at a released name.
-      allow delete: if isAuthenticated()
-        && resource.data.uid == request.auth.uid
-        && !existsAfter(userPath(request.auth.uid));
+      // Released only by the server, when the account is deleted.
+      allow delete: if false;
     }
 
     // ===============================================================

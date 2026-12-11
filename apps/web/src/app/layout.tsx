@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist } from "next/font/google";
 import { Analytics } from "@vercel/analytics/next";
 import "./globals.css";
@@ -9,21 +9,18 @@ const geistSans = Geist({
 });
 
 export const metadata: Metadata = {
-  title: "Soy Meksika",
-  description: "Encuentra to próximo destino de tus viajes",
+  title: "SoyMeksika",
+  description:
+    "SoyMeksika es un juego para Android: toca lo más rápido que puedas en 60 segundos, compite en eventos semanales, sube en el ranking en vivo y gana trofeos e insignias.",
+};
+
+export const viewport: Viewport = {
+  themeColor: "#16121c",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${geistSans.variable} h-full antialiased`}>
-      <head>
-        <link
-          rel="preconnect"
-          href="https://tiles.openfreemap.org"
-          crossOrigin="anonymous"
-        />
-        <link rel="dns-prefetch" href="https://tiles.openfreemap.org" />
-      </head>
+    <html lang="es" className={`${geistSans.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col">
         {children}
         <Analytics />

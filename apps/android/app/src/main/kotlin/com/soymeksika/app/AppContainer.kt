@@ -15,6 +15,8 @@ import com.soymeksika.app.data.GameFeelSettings
 import com.soymeksika.app.data.EventRepository
 import com.soymeksika.app.data.GameRepository
 import com.soymeksika.app.data.RewardsRepository
+import com.soymeksika.app.data.InMemoryRoundCredits
+import com.soymeksika.app.data.StoredRoundCredits
 import com.soymeksika.app.data.firebase.CurrentActivity
 import com.soymeksika.app.data.firebase.FirebaseAuthRepository
 import com.soymeksika.app.data.firebase.FirestoreEvents
@@ -43,7 +45,13 @@ import com.soymeksika.app.push.EventReminders
  * scored by the Vercel API and events/rankings are read from Firestore. Screens and view models only see the interfaces.
  */
 class AppContainer(context: Context, currentActivity: CurrentActivity) {
-    private val backend = MockBackend()
+    /** Free official rounds (1 a day, +1 per ad), saved on the phone in Firebase builds. */
+    val roundCredits = if (BuildConfig.FIREBASE_ENABLED) StoredRoundCredits(context) else null
+
+    private val backend = MockBackend(
+        roundCredits = roundCredits ?: InMemoryRoundCredits(),
+        demoProfile = !BuildConfig.FIREBASE_ENABLED,
+    )
 
     val tracker: Tracker = if (BuildConfig.FIREBASE_ENABLED) FirebaseTracker(context) else NoopTracker
 
@@ -127,7 +135,11 @@ class SoyMeksikaApp : Application() {
         container.sound
         registerActivityLifecycleCallbacks(
             object : ActivityLifecycleCallbacks {
-                override fun onActivityResumed(activity: Activity) = currentActivity.set(activity)
+                override fun onActivityResumed(activity: Activity) {
+                    currentActivity.set(activity)
+                    // A new day may have started while the app was in the background.
+                    container.roundCredits?.refresh()
+                }
 
                 override fun onActivityPaused(activity: Activity) {
                     if (currentActivity.get() === activity) currentActivity.set(null)

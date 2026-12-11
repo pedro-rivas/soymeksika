@@ -31,8 +31,8 @@ import java.util.Locale
 /**
  * "Avísame cuando empiece": a notification on this phone when a joined event starts.
  *
- * Two triggers, no server needed: an alarm (exact when the phone allows it, else within 10
- * minutes), so it arrives on time, and a WorkManager job as the backup, since alarms are lost when
+ * Two triggers, no server needed: an alarm (within 10 minutes of the start), so it arrives on
+ * time, and a WorkManager job as the backup, since alarms are lost when
  * the phone restarts and WorkManager jobs are not. Whichever runs first shows the notification; the
  * other finds it already shown and does nothing.
  *
@@ -65,13 +65,9 @@ class EventReminders(context: Context) {
             .build()
         work.enqueueUniqueWork(workName(event.id), ExistingWorkPolicy.REPLACE, request)
 
-        val alarm = alarmIntent(event.id, event.name, at, event.endsAt.toEpochMilli())
-        val exact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarms.canScheduleExactAlarms()
-        if (exact) {
-            alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, alarm)
-        } else {
-            alarms.setWindow(AlarmManager.RTC_WAKEUP, at, ALARM_WINDOW_MS, alarm)
-        }
+        // An inexact alarm with a 10-minute window: no exact-alarm permission needed, and the
+        // phone may batch it with other wake-ups.
+        alarms.setWindow(AlarmManager.RTC_WAKEUP, at, ALARM_WINDOW_MS, alarmIntent(event.id, event.name, at, event.endsAt.toEpochMilli()))
     }
 
     fun cancel(eventId: String) {
@@ -112,7 +108,7 @@ class EventReminders(context: Context) {
         const val KEY_STARTS = "startsAt"
         const val KEY_ENDS = "endsAt"
 
-        /** Without the exact-alarm permission: shown at most 10 minutes after the start. */
+        /** The reminder shows at most 10 minutes after the start. */
         const val ALARM_WINDOW_MS = 10 * 60 * 1000L
 
         private val ENDS: DateTimeFormatter =

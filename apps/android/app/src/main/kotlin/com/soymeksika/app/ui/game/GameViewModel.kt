@@ -428,6 +428,6 @@ class GameViewModel(
         const val AUTO_RETRY_MS = 15_000L
 
         /** A finished round can still be sent up to 10 minutes after it ended. */
-        const val UPLOAD_WINDOW_MS = 10 * 60_000L
+        const val UPLOAD_WINDOW_MS = 5 * 60_000L
     }
 }

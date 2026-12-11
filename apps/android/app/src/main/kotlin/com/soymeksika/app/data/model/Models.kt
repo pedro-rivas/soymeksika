@@ -200,8 +200,14 @@ sealed interface RoundOutcome {
     /** Anti-cheat rejected the round. [strike] of [maxStrikes]. */
     data class Rejected(val score: Int, val strike: Int, val maxStrikes: Int) : RoundOutcome
 
-    /** No connection when the round ended: kept on the phone and sent later. */
+    /** No connection when the round ended: the screen keeps trying to send it for a while. */
     data class PendingUpload(val score: Int) : RoundOutcome
+
+    /**
+     * The server refused the round (it took too long to send, a newer round replaced it, the
+     * event closed, or the account is banned): its points don't count. [reason] is the API code.
+     */
+    data class NotCounted(val score: Int, val reason: String) : RoundOutcome
 
     data class Practice(val score: Int) : RoundOutcome
 }

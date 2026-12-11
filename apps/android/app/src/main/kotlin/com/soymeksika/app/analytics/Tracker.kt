@@ -37,6 +37,7 @@ object Events {
     const val ROUND_END = "round_end"
     const val AD_RESULT = "ad_result"
     const val NOTIFICATIONS_CHANGED = "notifications_changed"
+    const val ACCOUNT_DELETED = "account_deleted"
 }
 
 class FirebaseTracker(context: Context) : Tracker {

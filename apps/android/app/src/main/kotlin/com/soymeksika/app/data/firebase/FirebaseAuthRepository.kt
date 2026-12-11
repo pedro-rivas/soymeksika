@@ -33,7 +33,10 @@ import com.soymeksika.app.data.model.GoogleSignInResult
 import com.soymeksika.app.data.model.MxState
 import com.soymeksika.app.data.model.Session
 import com.soymeksika.app.data.model.VerifyResult
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.withTimeoutOrNull
+import java.io.IOException
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -69,6 +72,7 @@ class FirebaseAuthRepository(
     private val credentials = CredentialManager.create(context)
     private val profiles = LocalProfileStore(context)
     private val remote = FirestoreProfiles()
+    private val api = ApiClient()
     private val scope = CoroutineScope(SupervisorJob())
 
     private val user = MutableStateFlow(auth.currentUser)
@@ -254,7 +258,8 @@ class FirebaseAuthRepository(
     override suspend fun setNotifications(enabled: Boolean) {
         val u = auth.currentUser ?: return
         val saved = profiles.load(u.uid) ?: return
-        runCatching { remote.setNotifications(u.uid, enabled) }.onFailure(tracker::recordError)
+        // Firestore keeps the write and sends it when it can (offline too); the switch doesn't wait.
+        scope.launch { runCatching { remote.setNotifications(u.uid, enabled) }.onFailure(tracker::recordError) }
         profiles.save(u.uid, saved.copy(notifications = enabled))
         setEventsPush(enabled)
         tracker.event(Events.NOTIFICATIONS_CHANGED, "enabled" to enabled)
@@ -283,7 +288,8 @@ class FirebaseAuthRepository(
 
     override suspend fun signOut() {
         setEventsPush(false)
-        auth.currentUser?.uid?.let { PushTokens.remove(it) }
+        // Offline the token delete waits for the server; don't keep the player waiting for it.
+        auth.currentUser?.uid?.let { withTimeoutOrNull(WRITE_WAIT_MS) { PushTokens.remove(it) } }
         auth.signOut()
         // Forget the chosen Google account so the picker shows again next time.
         runCatching { credentials.clearCredentialState(ClearCredentialStateRequest()) }
@@ -293,19 +299,30 @@ class FirebaseAuthRepository(
         if (u.providerData.any { it.providerId == GoogleAuthProvider.PROVIDER_ID }) "google" else "phone"
 
     /**
-     * Deletes the Firebase account and the local profile.
-     * TODO(backend): DELETE /api/account, which removes the Supabase rows and the Firebase user
-     * with the Admin SDK (that also avoids Firebase's "recent sign-in required" error).
+     * "Eliminar cuenta": the server (DELETE /api/account) deletes the Firebase account, the
+     * profile, nickname, push tokens and sign-ups, and anonymises the rankings. Only once it
+     * succeeds is the phone cleaned and signed out; on failure the player stays signed in and
+     * sees why ([AccountDeletionException]).
      */
     override suspend fun deleteAccount() {
         val u = auth.currentUser ?: return
-        PushTokens.remove(u.uid)
-        profiles.load(u.uid)?.let { saved ->
-            runCatching { remote.delete(u.uid, saved.nickname) }.onFailure(tracker::recordError)
+        try {
+            api.request("DELETE", "/api/account")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (e !is IOException || (e is ApiClient.ApiException && e.status >= 500)) tracker.recordError(e)
+            throw AccountDeletionException(
+                if (e is ApiClient.ApiException) {
+                    "No pudimos eliminar tu cuenta en este momento. Intenta de nuevo en unos minutos."
+                } else {
+                    "Sin conexión. Revisa tu internet e intenta de nuevo."
+                },
+            )
         }
+        tracker.event(Events.ACCOUNT_DELETED)
         profiles.clear(u.uid)
         setEventsPush(false)
-        runCatching { u.delete().await() }.onFailure(tracker::recordError)
         auth.signOut()
         runCatching { credentials.clearCredentialState(ClearCredentialStateRequest()) }
     }
@@ -329,6 +346,9 @@ class FirebaseAuthRepository(
     }
 
     private companion object {
+        /** How long to wait for the server to confirm a small write before moving on. */
+        const val WRITE_WAIT_MS = 3_000L
+
         const val MAX_ATTEMPTS = 3
     }
 }
@@ -343,3 +363,6 @@ class CurrentActivity {
 
     fun get(): Activity? = ref?.get()
 }
+
+/** Account deletion failed; [message] is shown to the player (Spanish). */
+class AccountDeletionException(message: String) : Exception(message)

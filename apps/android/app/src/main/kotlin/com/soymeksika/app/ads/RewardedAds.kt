@@ -7,6 +7,7 @@ import com.google.android.gms.ads.AdRequest
 import com.google.android.gms.ads.FullScreenContentCallback
 import com.google.android.gms.ads.LoadAdError
 import com.google.android.gms.ads.MobileAds
+import com.google.android.gms.ads.RequestConfiguration
 import com.google.android.gms.ads.rewarded.RewardedAd
 import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback
 import com.google.android.ump.ConsentInformation
@@ -67,6 +68,10 @@ class RewardedAds(
         if (initStarted || !consent.canRequestAds()) return
         initStarted = true
         scope.launch {
+            // The game is rated 13+: only ads suitable for teens.
+            MobileAds.setRequestConfiguration(
+                RequestConfiguration.Builder().setMaxAdContentRating(RequestConfiguration.MAX_AD_CONTENT_RATING_T).build(),
+            )
             withContext(Dispatchers.IO) { MobileAds.initialize(appContext) {} }
             ready.complete(Unit)
             preload()

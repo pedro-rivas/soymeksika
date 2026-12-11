@@ -11,7 +11,7 @@
  *  - Confirmar con el abogado la autoridad de protección de datos vigente y
  *    los plazos de respuesta ARCO conforme a la ley aplicable.
  *  - Confirmar plazos reales de conservación y la región de los servidores
- *    de cada proveedor (Firebase/Google, Supabase, Vercel, Upstash).
+ *    de cada proveedor (Firebase/Google, Vercel).
  *  - Quitar el aviso de "borrador" y el `robots: noindex` de los metadatos.
  */
 import type { Metadata } from "next";
@@ -94,7 +94,7 @@ const TOC = [
   ["encargados", "4. Proveedores, remisiones y transferencias"],
   ["arco", "5. Derechos ARCO"],
   ["revocacion", "6. Revocación del consentimiento y limitación del uso"],
-  ["eliminacion", "7. Eliminación de tu cuenta"],
+  ["eliminar-cuenta", "7. Eliminar tu cuenta"],
   ["menores", "8. Menores de edad"],
   ["publicidad", "9. Publicidad y verificación del dispositivo"],
   ["cookies", "10. Cookies y tecnologías similares en el sitio web"],
@@ -221,7 +221,8 @@ export default function PrivacidadPage() {
             <strong>No recabamos datos personales sensibles</strong> (como
             origen étnico, estado de salud, creencias religiosas u orientación
             sexual) ni datos financieros o bancarios. No te pedimos tu nombre
-            real, tu correo electrónico ni tu ubicación precisa.
+            real ni tu ubicación precisa; tu correo solo nos llega a través de
+            tu cuenta de Google al iniciar sesión, y no lo mostramos a nadie.
           </p>
         </Section>
 
@@ -322,17 +323,10 @@ export default function PrivacidadPage() {
                   </td>
                 </tr>
                 <tr>
-                  <td className="px-3 py-2 font-medium text-zinc-900">Supabase</td>
+                  <td className="px-3 py-2 font-medium text-zinc-900">Google (Cloud Firestore)</td>
                   <td className="px-3 py-2">
-                    Base de datos donde guardamos tu perfil, partidas, puntajes
-                    e insignias.
-                  </td>
-                </tr>
-                <tr>
-                  <td className="px-3 py-2 font-medium text-zinc-900">Upstash</td>
-                  <td className="px-3 py-2">
-                    Almacenamiento temporal para tablas de posiciones en tiempo
-                    real y control de uso.
+                    Base de datos donde guardamos tu perfil, partidas, puntajes,
+                    eventos a los que te inscribes e insignias.
                   </td>
                 </tr>
                 <tr>
@@ -450,28 +444,33 @@ export default function PrivacidadPage() {
           </p>
         </Section>
 
-        <Section id="eliminacion" title="7. Eliminación de tu cuenta">
+        <Section id="eliminar-cuenta" title="7. Eliminar tu cuenta">
           <p>Puedes eliminar tu cuenta y tus datos personales de dos formas:</p>
           <ul>
             <li>
               <strong>Desde la app:</strong> entra a{" "}
-              <strong>Perfil → Eliminar mi cuenta</strong> y confirma.
+              <strong>Perfil → Eliminar cuenta</strong> y confirma. Tu cuenta y
+              tus datos se eliminan de inmediato: tu perfil, tu apodo, tus
+              dispositivos registrados y los tokens de notificaciones, y tus
+              inscripciones a eventos. En las tablas de posiciones, tu apodo se
+              reemplaza por &quot;jugador eliminado&quot;.
             </li>
             <li>
-              <strong>Por correo:</strong> escribe a <Email /> con el asunto &quot;Eliminar mi cuenta&quot; e indica el
-              correo de Google asociado a tu cuenta. Podremos pedirte
-              información adicional para confirmar que la cuenta es tuya.
+              <strong>Por correo, si no puedes entrar a la app:</strong>{" "}
+              escribe a <Email /> desde el correo de Google asociado a tu
+              cuenta, con el asunto &quot;Eliminar mi cuenta&quot;, y pide que
+              la eliminemos. Podremos pedirte información adicional para
+              confirmar que la cuenta es tuya. Procesaremos tu solicitud dentro
+              del plazo indicado abajo.
             </li>
           </ul>
           <p>
-            Al eliminar tu cuenta borramos tu correo, tu perfil, tu
-            apodo y tus insignias, y retiramos tu apodo de las tablas de
-            posiciones. Podemos conservar información estadística agregada o
-            anonimizada que ya no te identifique, así como los datos que
-            estemos obligados a guardar por ley o que sean necesarios para
-            prevenir fraude, únicamente durante el plazo necesario y bloqueados
-            para cualquier otro uso. El plazo para completar la eliminación es
-            de <Placeholder>[PLAZO, p. ej. 30 días]</Placeholder>.
+            Podemos conservar información estadística agregada o anonimizada
+            que ya no te identifique, así como los datos que estemos obligados a
+            guardar por ley o que sean necesarios para prevenir fraude,
+            únicamente durante el plazo necesario y bloqueados para cualquier
+            otro uso. El plazo para completar la eliminación solicitada por
+            correo es de <Placeholder>[PLAZO, p. ej. 30 días]</Placeholder>.
           </p>
         </Section>
 
