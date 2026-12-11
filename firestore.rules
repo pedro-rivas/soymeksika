@@ -50,6 +50,14 @@ rules_version = '2';
 // Fields: written by the server only (score: int, finishedAt: timestamp). Public round history
 // so players can open someone on the ranking and see their rounds. No seed, taps or private data.
 //
+// Subcollection: events/{eventId}/joined
+// Document ID: player uid
+// Fields: written by that player ("Unirme" on an upcoming event, for a start reminder):
+//   - uid: string (required, immutable, == document id == request.auth.uid)
+//   - joinedAt: timestamp (required, == request.time)
+// Readable by signed-in players (only a uid, like the public leaderboard) so the app can show
+// "N inscritos" with count(). No update: leaving is a delete, joining again a new create.
+//
 // Collection: rounds
 // Document ID: round id
 // Fields: written and read by the server only (seed, taps, verdict, ...)
@@ -146,6 +154,25 @@ service cloud.firestore {
         && data.updatedAt == request.time;
     }
 
+    // Joining is only open while the event hasn't ended (not in review, not final).
+    function isJoinableEvent(eventId) {
+      let path = /databases/$(database)/documents/events/$(eventId);
+      return exists(path)
+        && get(path).data.status in ['upcoming', 'live']
+        && get(path).data.endsAt is timestamp
+        && get(path).data.endsAt > request.time;
+    }
+
+    function isValidJoin(data, uid) {
+      return data.keys().hasOnly(['uid', 'joinedAt'])
+        && data.keys().hasAll(['uid', 'joinedAt'])
+        && data.uid is string
+        && data.uid == uid
+        && data.uid == request.auth.uid
+        && data.joinedAt is timestamp
+        && data.joinedAt == request.time;
+    }
+
     function isValidNicknameReservation(data, nicknameLower) {
       return data.keys().hasOnly(['uid'])
         && data.keys().hasAll(['uid'])
@@ -236,6 +263,15 @@ service cloud.firestore {
           allow read: if isAuthenticated();
           allow write: if false;
         }
+      }
+
+      // Players who joined the event to be reminded when it starts. Only a uid per doc, so any
+      // signed-in player may read (count() for "N inscritos"); each player writes only their own.
+      match /joined/{uid} {
+        allow read: if isAuthenticated();
+        allow create: if isOwner(uid) && isValidJoin(request.resource.data, uid) && isJoinableEvent(eventId);
+        allow update: if false;
+        allow delete: if isOwner(uid);
       }
     }
 

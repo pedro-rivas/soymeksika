@@ -39,6 +39,7 @@ import com.soymeksika.app.data.EventRepository
 import com.soymeksika.app.data.model.PlayerRound
 import com.soymeksika.app.data.model.PlayerScores
 import com.soymeksika.app.ui.components.BackHeader
+import com.soymeksika.app.ui.components.formatCount
 import com.soymeksika.app.ui.components.ErrorBox
 import com.soymeksika.app.ui.components.LoadingBox
 import com.soymeksika.app.ui.components.SectionLabel

@@ -9,7 +9,7 @@
  *        [--notify "¡Empezó el Reto Navideño!|Juega ya y sube en el ranking"]
  *   pnpm --filter my-app events update --id reto-navideno [--name …] [--starts …] [--ends …] [--status final] [--rewards …]
  *   pnpm --filter my-app events notify --id reto-navideno --title "…" --body "…"
- *   pnpm --filter my-app events seed [--player <uid>]   # test data: a finished, a live and an upcoming event
+ *   pnpm --filter my-app events seed [--player <uid>]   # production-like test data (scripts/seed-data.ts)
  *   pnpm --filter my-app events unseed                  # removes everything seed created
  *
  * Times: ISO ("2026-12-20T18:00:00-06:00"), "YYYY-MM-DD HH:mm" in Mexico City time, "now", or
@@ -19,6 +19,7 @@
 import { execFileSync } from 'node:child_process';
 import { EVENT_STATUSES, EventError, parseEventPatch, parseNewEvent, type EventInput, type EventPatch } from '../src/lib/events/events';
 import { parseNotifyRequest } from '../src/lib/notifications/send';
+import { SEED_EVENTS, seedBoard, seedJoined, seedPlayers } from './seed-data';
 
 const PROJECT = 'soy-meksika';
 const DATABASE = 'soymeksika';
@@ -186,135 +187,149 @@ async function notifyCommand() {
 // ------------------------------------------------------------------ test data (seed / unseed)
 
 /**
- * Three events to try the app against real Firestore data, every document marked seed: true so
- * `unseed` removes exactly this and nothing else:
- *   copa-de-muertos  finished ("final"), 30 players with round histories  → Eventos pasados, podium, badges
- *   reto-navideno    live now (started 4 days ago, ends in 10 days), 30 players → home, ranking, player rounds
- *   copa-de-reyes    starts in about 4 weeks, no players yet                → "Próximo evento"
- * --player <uid> also puts that real account on both boards (3rd in the finished one, mid-table now),
- * so badges, trophies and "your" row have something to show.
+ * Production-like test data (scripts/seed-data.ts): 150 players with profiles and nickname
+ * reservations, five events (two finished, one in review, one live, one upcoming) and every round
+ * on their boards. Every document gets seed: true; `unseed` deletes exactly those.
+ * --player <uid> also places that real account on the boards (its users doc is not touched).
  */
-const NICKNAMES = [
-  'dedos_de_oro', 'la_guera_mx', 'chilango_tap', 'norteño_rapido', 'tapatia_99', 'reina_del_tap', 'pulgar_veloz',
-  'el_compa_tap', 'yucateco_flash', 'dedito_loco', 'tacos_al_tap', 'rayo_regio', 'mole_power', 'la_jefa_tap',
-  'toquecito', 'chido_one', 'pinche_rapido', 'oaxaca_tap', 'jarocho_99', 'el_guero_mx', 'tlaquepaque', 'nopal_veloz',
-  'cuate_tap', 'la_morena', 'sonora_flash', 'charro_rapido', 'puebla_power', 'mazatleco', 'chiapas_tap', 'baja_dedos',
-];
-
-/** Small deterministic random, so a re-seed gives the same boards. */
-function rng(seed: number) {
-  let x = seed || 1;
-  return () => ((x = (x * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
-}
-
-type Value = { stringValue: string } | { integerValue: string } | { timestampValue: string } | { booleanValue: boolean };
+type Value =
+  | { stringValue: string }
+  | { integerValue: string }
+  | { timestampValue: string }
+  | { booleanValue: boolean }
+  | { nullValue: null };
 type Write = { update: { name: string; fields: Record<string, Value> } } | { delete: string };
 const docName = (path: string) => `projects/${PROJECT}/databases/${DATABASE}/documents/${path}`;
 const ts = (d: Date): Value => ({ timestampValue: d.toISOString() });
 const int = (n: number): Value => ({ integerValue: String(n) });
 const txt = (s: string): Value => ({ stringValue: s });
+const bool = (b: boolean): Value => ({ booleanValue: b });
+const SEED = { seed: bool(true) };
 
 async function commit(writes: Write[]) {
   for (let i = 0; i < writes.length; i += 400) {
     const r = await call('POST', `${base}:commit`, { writes: writes.slice(i, i + 400) });
-    if (r.status !== 200) throw new Error(`Firestore ${r.status}: ${JSON.stringify(r.json)}`);
+    if (r.status !== 200) throw new Error(`Firestore ${r.status}: ${JSON.stringify(r.json).slice(0, 400)}`);
   }
 }
 
-/** A board for one event: players, each with 2-8 rounds between [from] and [to]. */
-function board(eventId: string, from: Date, to: Date, random: () => number, me?: { uid: string; nickname: string; place: number }): Write[] {
-  const writes: Write[] = [];
-  const span = to.getTime() - from.getTime();
-  const players = NICKNAMES.map((nickname, i) => ({ uid: `seed-${i + 1}`, nickname, skill: 150 - i * 3.5 }));
-  const totals: Array<{ uid: string; nickname: string; total: number; best: number; rounds: number; reachedAt: Date }> = [];
-  for (const p of players) {
-    const count = 2 + Math.floor(random() * 7) + Math.floor((150 - p.skill) / 40);
-    const times = Array.from({ length: count }, () => new Date(from.getTime() + random() * span)).sort((a, b) => +a - +b);
-    let total = 0;
-    let best = 0;
-    times.forEach((t, k) => {
-      const score = Math.max(12, Math.round(p.skill * (0.55 + random() * 0.45)));
-      total += score;
-      best = Math.max(best, score);
-      writes.push({ update: { name: docName(`events/${eventId}/leaderboard/${p.uid}/rounds/r${k + 1}`), fields: { score: int(score), finishedAt: ts(t), seed: { booleanValue: true } } } });
-    });
-    totals.push({ uid: p.uid, nickname: p.nickname, total, best, rounds: count, reachedAt: times[times.length - 1] });
-  }
-  if (me) {
-    // Enough points to land at [place] on this board.
-    totals.sort((a, b) => b.total - a.total);
-    const above = totals[me.place - 2]?.total ?? totals[0].total + 200;
-    const below = totals[me.place - 1]?.total ?? 0;
-    const target = Math.round((above + below) / 2);
-    const scores = [Math.round(target * 0.3), Math.round(target * 0.25), Math.round(target * 0.25)];
-    scores.push(target - scores.reduce((a, b) => a + b, 0));
-    const times = scores.map((_, k) => new Date(from.getTime() + span * (0.2 + 0.2 * k)));
-    scores.forEach((score, k) =>
-      writes.push({ update: { name: docName(`events/${eventId}/leaderboard/${me.uid}/rounds/me${k + 1}`), fields: { score: int(score), finishedAt: ts(times[k]), seed: { booleanValue: true } } } }),
-    );
-    totals.push({ uid: me.uid, nickname: me.nickname, total: target, best: Math.max(...scores), rounds: scores.length, reachedAt: times[times.length - 1] });
-  }
-  for (const t of totals) {
-    writes.push({
-      update: {
-        name: docName(`events/${eventId}/leaderboard/${t.uid}`),
-        fields: { uid: txt(t.uid), nickname: txt(t.nickname), total: int(t.total), best: int(t.best), rounds: int(t.rounds), reachedAt: ts(t.reachedAt), seed: { booleanValue: true } },
-      },
-    });
-  }
-  return writes;
-}
+const isSeed = (d: { fields?: Record<string, { booleanValue?: boolean }> }) => d.fields?.seed?.booleanValue === true;
 
-function eventWrite(id: string, name: string, status: string, startsAt: Date, endsAt: Date, rewards: string): Write {
-  return {
-    update: {
-      name: docName(`events/${id}`),
-      fields: { name: txt(name), status: txt(status), startsAt: ts(startsAt), endsAt: ts(endsAt), rewardsSummary: txt(rewards), createdAt: ts(new Date()), seed: { booleanValue: true } },
-    },
-  };
+/** Documents that exist, by path, in one round trip. */
+async function existing(paths: string[]): Promise<Map<string, Doc>> {
+  const found = new Map<string, Doc>();
+  for (let i = 0; i < paths.length; i += 100) {
+    const r = await fetch(`${base}:batchGet`, { method: 'POST', headers: headers(), body: JSON.stringify({ documents: paths.slice(i, i + 100).map(docName) }) });
+    const rows = (await r.json()) as Array<{ found?: Doc }>;
+    for (const row of rows) if (row.found) found.set(row.found.name.split('/documents/')[1], row.found);
+  }
+  return found;
 }
 
 async function seed() {
-  const ids = ['copa-de-muertos', 'reto-navideno', 'copa-de-reyes'];
-  for (const id of ids) {
-    const existing = await getEvent(id);
-    if (existing && !(existing.fields as Record<string, { booleanValue?: boolean }>).seed?.booleanValue) {
-      throw new EventError(409, 'event-exists', `"${id}" already exists and is not test data; not touching it.`);
-    }
-  }
-  if (await getEvent('reto-navideno')) {
+  const now = new Date();
+  // Never overwrite real data: events or nicknames that exist without the seed mark.
+  const eventPaths = SEED_EVENTS.map((e) => `events/${e.id}`);
+  const before = await existing(eventPaths);
+  const real = [...before.entries()].filter(([, d]) => !isSeed(d as never)).map(([p]) => p);
+  if (real.length) throw new EventError(409, 'event-exists', `${real.join(', ')} already exist and are not test data; not touching them.`);
+  if (before.size) {
     console.log('Test data already there: replacing it.');
     await unseed(false);
   }
-  const day = 86_400_000;
-  const now = Date.now();
+
+  let players = seedPlayers();
+  const taken = await existing(players.map((p) => `nicknames/${p.nickname.toLowerCase()}`));
+  const clashes = [...taken.values()].filter((d) => !isSeed(d as never));
+  if (clashes.length) {
+    const names = new Set(clashes.map((d) => d.name.split('/').pop()));
+    players = players.filter((p) => !names.has(p.nickname.toLowerCase()));
+    console.log(`Skipping ${clashes.length} test players whose nickname a real player already has.`);
+  }
+
   let me: { uid: string; nickname: string } | undefined;
   const playerUid = flag('player');
   if (playerUid) {
     const u = await call('GET', `${base}/users/${playerUid}`);
     if (u.status !== 200) throw new Error(`No player profile users/${playerUid}`);
-    me = { uid: playerUid, nickname: ((u.json.fields as Record<string, { stringValue?: string }>).nickname?.stringValue) ?? 'jugador' };
+    me = { uid: playerUid, nickname: (u.json.fields as Record<string, { stringValue?: string }>).nickname?.stringValue ?? 'jugador' };
   }
-  const pastStart = new Date(now - 40 * day);
-  const pastEnd = new Date(now - 33 * day);
-  const liveStart = new Date(now - 4 * day);
-  const liveEnd = new Date(now + 10 * day);
-  const writes: Write[] = [
-    eventWrite('copa-de-muertos', 'Copa de Muertos', 'final', pastStart, pastEnd, 'Corona para el #1 · trofeos top 3 · insignia top 10'),
-    eventWrite('reto-navideno', 'Reto Navideño', 'live', liveStart, liveEnd, 'Corona para el #1 · trofeos top 3 · insignia top 10'),
-    eventWrite('copa-de-reyes', 'Copa de Reyes', 'live', new Date(now + 27 * day), new Date(now + 34 * day), 'Trofeos para el top 3 · insignia top 10'),
-    ...board('copa-de-muertos', pastStart, pastEnd, rng(11), me && { ...me, place: 3 }),
-    ...board('reto-navideno', liveStart, new Date(now - 3_600_000), rng(22), me && { ...me, place: 14 }),
-  ];
+
+  const writes: Write[] = [];
+  const record = new Map<string, number>();
+  const played = new Map<string, number>();
+  let entries = 0;
+  let rounds = 0;
+  let joins = 0;
+  for (const e of SEED_EVENTS) {
+    writes.push({
+      update: {
+        name: docName(`events/${e.id}`),
+        fields: { name: txt(e.name), status: txt(e.status), startsAt: ts(e.startsAt), endsAt: ts(e.endsAt), rewardsSummary: txt(e.rewardsSummary), createdAt: ts(new Date(e.startsAt.getTime() - 14 * 86_400_000)), ...SEED },
+      },
+    });
+    for (const j of seedJoined(e, players, now)) {
+      joins++;
+      writes.push({ update: { name: docName(`events/${e.id}/joined/${j.uid}`), fields: { uid: txt(j.uid), joinedAt: ts(j.joinedAt), ...SEED } } });
+    }
+    for (const entry of seedBoard(e, players, now, me)) {
+      entries++;
+      record.set(entry.uid, Math.max(record.get(entry.uid) ?? 0, entry.best));
+      played.set(entry.uid, (played.get(entry.uid) ?? 0) + 1);
+      for (const r of entry.rounds) {
+        rounds++;
+        writes.push({ update: { name: docName(`events/${e.id}/leaderboard/${entry.uid}/rounds/${r.id}`), fields: { score: int(r.score), finishedAt: ts(r.finishedAt), ...SEED } } });
+      }
+      writes.push({
+        update: {
+          name: docName(`events/${e.id}/leaderboard/${entry.uid}`),
+          fields: { uid: txt(entry.uid), nickname: txt(entry.nickname), total: int(entry.total), best: int(entry.best), rounds: int(entry.rounds.length), reachedAt: ts(entry.reachedAt), ...SEED },
+        },
+      });
+    }
+  }
+  for (const p of players) {
+    const lower = p.nickname.toLowerCase();
+    writes.push({
+      update: {
+        name: docName(`users/${p.uid}`),
+        fields: {
+          nickname: txt(p.nickname),
+          nicknameLower: txt(lower),
+          state: p.state ? txt(p.state) : { nullValue: null },
+          notifications: bool(p.notifications),
+          ageConfirmed: bool(true),
+          rulesAcceptedVersion: int(1),
+          createdAt: ts(p.createdAt),
+          updatedAt: ts(p.createdAt),
+          record: int(record.get(p.uid) ?? 0),
+          eventsPlayed: int(played.get(p.uid) ?? 0),
+          strikes: int(p.strikes),
+          ...(p.banned ? { banned: bool(true) } : {}),
+          ...SEED,
+        },
+      },
+    });
+    writes.push({ update: { name: docName(`nicknames/${lower}`), fields: { uid: txt(p.uid), ...SEED } } });
+  }
+
   await commit(writes);
-  console.log(`Seeded ${writes.length} documents${me ? ` (with ${me.nickname} on both boards)` : ''}.`);
+  console.log(`Seeded ${SEED_EVENTS.length} events, ${players.length} players, ${entries} leaderboard entries, ${rounds} rounds, ${joins} joins (${writes.length} documents)${me ? `; ${me.nickname} placed on the boards` : ''}.`);
   await list();
 }
 
-/** Deletes every event marked seed: true, with its leaderboard and round history. */
+/** Every document of [collection] (at the root) marked seed: true. */
+async function seededDocs(collection: string): Promise<string[]> {
+  const r = await call('POST', `${base}:runQuery`, {
+    structuredQuery: { from: [{ collectionId: collection }], where: { fieldFilter: { field: { fieldPath: 'seed' }, op: 'EQUAL', value: { booleanValue: true } } } },
+  });
+  return ((r.json as unknown as Array<{ document?: Doc }>) ?? []).flatMap((row) => (row.document ? [row.document.name] : []));
+}
+
+/** Deletes every document marked seed: true: events with their boards, rounds and joins, users, nicknames. */
 async function unseed(print = true) {
   const r = await call('GET', `${base}/events?pageSize=100`);
-  const seeded = ((r.json.documents as Doc[] | undefined) ?? []).filter((d) => (d.fields as Record<string, { booleanValue?: boolean }>).seed?.booleanValue);
+  const seeded = ((r.json.documents as Doc[] | undefined) ?? []).filter((d) => isSeed(d as never));
   let deleted = 0;
   for (const event of seeded) {
     const id = event.name.split('/').pop()!;
@@ -322,18 +337,30 @@ async function unseed(print = true) {
     let page = '';
     do {
       const lb = await call('GET', `${base}/events/${id}/leaderboard?pageSize=300${page ? `&pageToken=${page}` : ''}`);
-      for (const entry of (lb.json.documents as Doc[] | undefined) ?? []) {
-        const rounds = await call('GET', `${entry.name.replace(/^.*\/documents/, base)}/rounds?pageSize=300`);
-        for (const round of (rounds.json.documents as Doc[] | undefined) ?? []) writes.push({ delete: round.name });
-        writes.push({ delete: entry.name });
+      const docs = (lb.json.documents as Doc[] | undefined) ?? [];
+      // Round histories, 10 players at a time.
+      for (let i = 0; i < docs.length; i += 10) {
+        const lists = await Promise.all(docs.slice(i, i + 10).map((entry) => call('GET', `${entry.name.replace(/^.*\/documents/, base)}/rounds?pageSize=300`)));
+        for (const l of lists) for (const round of (l.json.documents as Doc[] | undefined) ?? []) writes.push({ delete: round.name });
       }
+      for (const entry of docs) writes.push({ delete: entry.name });
       page = (lb.json.nextPageToken as string | undefined) ?? '';
+    } while (page);
+    // Everyone who joined the test event, real players included: the event itself is going away.
+    page = '';
+    do {
+      const j = await call('GET', `${base}/events/${id}/joined?pageSize=300${page ? `&pageToken=${page}` : ''}`);
+      for (const doc of (j.json.documents as Doc[] | undefined) ?? []) writes.push({ delete: doc.name });
+      page = (j.json.nextPageToken as string | undefined) ?? '';
     } while (page);
     writes.push({ delete: event.name });
     await commit(writes);
     deleted += writes.length;
   }
-  if (print) console.log(`Removed ${seeded.length} test events (${deleted} documents).`);
+  const others = [...(await seededDocs('users')), ...(await seededDocs('nicknames'))];
+  await commit(others.map((name) => ({ delete: name })));
+  deleted += others.length;
+  if (print) console.log(`Removed ${seeded.length} test events and ${others.length} test player docs (${deleted} documents).`);
 }
 
 const commands: Record<string, () => Promise<void>> = { list, create, update, notify: notifyCommand, seed, unseed: () => unseed() };

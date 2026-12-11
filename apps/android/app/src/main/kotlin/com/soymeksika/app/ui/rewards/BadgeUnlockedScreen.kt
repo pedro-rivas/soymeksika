@@ -36,6 +36,7 @@ import com.soymeksika.app.data.RewardsRepository
 import com.soymeksika.app.data.model.Badge
 import com.soymeksika.app.data.model.BadgeKind
 import com.soymeksika.app.ui.components.ErrorBox
+import com.soymeksika.app.ui.components.formatCount
 import com.soymeksika.app.ui.components.LoadingBox
 import com.soymeksika.app.ui.components.SoyButton
 import com.soymeksika.app.ui.components.SoyPreview
@@ -175,7 +176,7 @@ private fun BadgeContent(
         },
     )
     val explanation = if (result != null) {
-        pluralStringResource(R.plurals.badge_explanation_result, result.score, result.rank, result.score)
+        pluralStringResource(R.plurals.badge_explanation_result, result.score, result.rank, formatCount(result.score))
     } else {
         stringResource(R.string.badge_explanation_generic)
     }
@@ -220,7 +221,7 @@ private fun BadgeContent(
             ) {
                 if (result != null) {
                     Pill(stringResource(R.string.badge_pill_rank, result.rank, formatCount(result.players)))
-                    Pill(stringResource(R.string.badge_pill_record, result.score))
+                    Pill(stringResource(R.string.badge_pill_record, formatCount(result.score)))
                 } else {
                     Pill(badge.detail)
                 }

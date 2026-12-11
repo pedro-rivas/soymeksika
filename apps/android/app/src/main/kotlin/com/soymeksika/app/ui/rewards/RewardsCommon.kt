@@ -15,7 +15,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
 import com.soymeksika.app.ui.theme.LocalSoyColors
-import java.text.NumberFormat
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -23,9 +22,6 @@ import java.util.Locale
 import kotlin.coroutines.cancellation.CancellationException
 
 private val EsMx: Locale = Locale.forLanguageTag("es-MX")
-
-/** 1284 -> "1,284" (es-MX grouping). */
-internal fun formatCount(value: Int): String = NumberFormat.getIntegerInstance(EsMx).format(value.toLong())
 
 private val EndDateFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("d 'de' MMMM 'de' yyyy", EsMx)
 

@@ -293,7 +293,7 @@ fun RankRow(
                     .padding(horizontal = 8.dp, vertical = 3.dp),
             )
         }
-        Text("${standing.score}", style = MaterialTheme.typography.titleLarge, color = colors.text)
+        Text(formatCount(standing.score), style = MaterialTheme.typography.titleLarge, color = colors.text)
     }
 }
 

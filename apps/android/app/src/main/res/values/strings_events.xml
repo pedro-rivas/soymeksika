@@ -11,7 +11,7 @@
     <string name="home_stat_rank">LUGAR</string>
     <string name="home_stat_rank_value">#%1$d</string>
     <string name="home_stat_to_top10">PARA TOP 10</string>
-    <string name="home_stat_to_top10_value">+%1$d</string>
+    <string name="home_stat_to_top10_value">+%1$s</string>
     <string name="home_stat_in_top10">TOP 10</string>
     <string name="home_stat_in_top10_value">¡Ya!</string>
     <string name="home_stat_in_top10_cd">Ya estás en el top 10</string>
@@ -43,8 +43,26 @@
         <item quantity="many">%1$d minutos</item>
         <item quantity="other">%1$d minutos</item>
     </plurals>
-    <string name="home_remind_me">Avísame cuando empiece</string>
-    <string name="home_remind_me_on">Te avisaremos cuando empiece</string>
+    <string name="home_remind_me">Unirme y avisarme cuando empiece</string>
+    <string name="home_remind_me_on">Inscrito · te avisamos cuando empiece</string>
+    <string name="home_upcoming_list_title">Próximos eventos</string>
+    <string name="home_also_live_title">También en vivo</string>
+    <string name="home_also_live_ends">En vivo · termina el %1$s</string>
+    <string name="home_also_live_play">Jugar</string>
+    <string name="home_also_live_play_cd">Jugar %1$s</string>
+    <string name="home_upcoming_later_title">Después</string>
+    <string name="home_upcoming_starts">Empieza el %1$s</string>
+    <string name="home_join">Unirme</string>
+    <string name="home_joined">Inscrito</string>
+    <string name="home_join_cd">Unirme a %1$s y avisarme cuando empiece</string>
+    <string name="home_joined_cd">Inscrito en %1$s. Toca para salir.</string>
+    <plurals name="home_joined_count">
+        <item quantity="one">%1$s inscrito</item>
+        <item quantity="many">%1$s inscritos</item>
+        <item quantity="other">%1$s inscritos</item>
+    </plurals>
+    <string name="reminder_title">¡Empezó %1$s!</string>
+    <string name="reminder_body">Ya puedes jugar. Tienes hasta el %1$s para subir en el ranking.</string>
     <string name="home_practice_title">Modo práctica</string>
     <string name="home_practice_body">Calienta los dedos. No cuenta para el ranking.</string>
     <string name="home_practice_action">Practicar</string>

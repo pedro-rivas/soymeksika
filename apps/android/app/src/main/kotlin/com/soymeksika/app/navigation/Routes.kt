@@ -44,6 +44,9 @@ sealed class Route(
 
     @Serializable data object TrophyCase : Route()
 
+    /** Perfil → Historial de eventos: the events the player has points in. */
+    @Serializable data object EventHistory : Route()
+
     /** Someone's scores in an event: total, best and every round with its time. */
     @Serializable data class PlayerScores(val eventId: String, val playerId: String) : Route()
 

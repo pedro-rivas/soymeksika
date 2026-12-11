@@ -1,12 +1,18 @@
 package com.soymeksika.app.data.firebase
 
+import android.content.Context
+import androidx.core.content.edit
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.AggregateSource
 import com.google.firebase.firestore.CollectionReference
+import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.MetadataChanges
 import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.snapshots
 import com.soymeksika.app.data.EventRepository
 import com.soymeksika.app.data.model.EventStatus
@@ -15,16 +21,23 @@ import com.soymeksika.app.data.model.GameEvent
 import com.soymeksika.app.data.model.HomeState
 import com.soymeksika.app.data.model.Leaderboard
 import com.soymeksika.app.data.model.MyEventStats
+import com.soymeksika.app.data.model.PlayedEvent
 import com.soymeksika.app.data.model.PlayerRound
 import com.soymeksika.app.data.model.PlayerScores
 import com.soymeksika.app.data.model.RewardTier
 import com.soymeksika.app.data.model.Standing
+import com.soymeksika.app.data.model.UpcomingEvent
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -56,12 +69,28 @@ import java.util.Locale
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class FirestoreEvents(
+    context: Context,
     private val freeRounds: StateFlow<Int>,
     private val db: FirebaseFirestore = FirebaseFirestore.getInstance(FirestoreProfiles.DATABASE),
     private val auth: FirebaseAuth = FirebaseAuth.getInstance(),
 ) : EventRepository {
 
     private val events get() = db.collection("events")
+
+    /**
+     * The last rank and counts the server gave (count() only runs there), kept on the phone so
+     * Home still shows real numbers offline, even right after a restart.
+     */
+    private val lastKnown = context.applicationContext.getSharedPreferences("last_known_counts", Context.MODE_PRIVATE)
+
+    /** Runs a server-only count; on failure returns what it returned last time, else [fallback]. */
+    private suspend fun remembered(key: String, fallback: suspend () -> Int, count: suspend () -> Int): Int = try {
+        count().also { lastKnown.edit { putInt(key, it) } }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        if (lastKnown.contains(key)) lastKnown.getInt(key, 0) else fallback()
+    }
 
     private fun board(eventId: String): CollectionReference = events.document(eventId).collection("leaderboard")
 
@@ -85,16 +114,80 @@ class FirestoreEvents(
 
     private fun homeFor(docs: List<DocumentSnapshot>): Flow<HomeState> {
         val all = docs.mapNotNull { it.toEvent(players = 0) }
-        val live = all.filter { it.status == EventStatus.LIVE }.minByOrNull { it.endsAt }
-        val upcoming = all.filter { it.status == EventStatus.UPCOMING }.minByOrNull { it.startsAt }
+        // Several events can be live at once: the one ending soonest gets the big card, the rest
+        // are listed under "También en vivo".
+        val lives = all.filter { it.status == EventStatus.LIVE }.sortedBy { it.endsAt }
+        val live = lives.firstOrNull()
+        val upcoming = all.filter { it.status == EventStatus.UPCOMING }.sortedBy { it.startsAt }
         return when {
-            live != null -> liveHome(live)
-            upcoming != null -> flow {
-                val last = all.filter { it.status == EventStatus.FINAL || it.status == EventStatus.REVIEW }.maxByOrNull { it.endsAt }
-                val lastRank = last?.let { e -> board(e.id).document(uid()).get().await().takeIf { it.exists() }?.let { stats(e.id, it).rank } }
-                emit(HomeState.Upcoming(event = upcoming, lastEvent = last, lastEventRank = lastRank))
+            live != null -> {
+                val others = lives.drop(1)
+                // Shown at once; the player counts follow.
+                val alsoLive = flow {
+                    emit(others)
+                    if (others.isNotEmpty()) emit(others.map { it.copy(players = playerCount(it.id)) })
+                }
+                combine(liveHome(live), upcomingList(upcoming), alsoLive) { home, later, also ->
+                    home.copy(upcoming = later, alsoLive = also)
+                }
+            }
+            upcoming.isNotEmpty() -> {
+                val lastResult = flow {
+                    val last = all.filter { it.status == EventStatus.FINAL || it.status == EventStatus.REVIEW }.maxByOrNull { it.endsAt }
+                    val lastRank = last?.let { e -> board(e.id).document(uid()).get().await().takeIf { it.exists() }?.let { stats(e.id, it).rank } }
+                    emit(last to lastRank)
+                }
+                combine(upcomingList(upcoming), lastResult) { list, (last, lastRank) ->
+                    HomeState.Upcoming(next = list.first(), later = list.drop(1), lastEvent = last, lastEventRank = lastRank)
+                }
             }
             else -> flowOf(HomeState.Empty)
+        }
+    }
+
+    // ---------------------------------------------------------------- joining upcoming events
+
+    private fun joined(eventId: String): CollectionReference = events.document(eventId).collection("joined")
+
+    /**
+     * Each upcoming event with whether the player joined it and how many did. Follows the player's
+     * own joined/{uid} doc, including the local write, so the button flips at once; the count is a
+     * count() query, redone once the write reaches the server.
+     */
+    private fun upcomingList(upcoming: List<GameEvent>): Flow<List<UpcomingEvent>> {
+        if (upcoming.isEmpty()) return flowOf(emptyList())
+        val me = uid()
+        return combine(
+            upcoming.map { e ->
+                joined(e.id).document(me).watch()
+                    .mapLatest { doc -> UpcomingEvent(e, joined = doc.exists(), joinedCount = joinedCount(e.id)) }
+                    // Can't read the join (offline, rules not deployed): still show the event.
+                    .catch { emit(UpcomingEvent(e)) }
+            },
+        ) { it.toList() }
+    }
+
+    /**
+     * Like snapshots(MetadataChanges.INCLUDE), but a failed listen ends the flow with the error.
+     * snapshots() cancels the flow instead, and inside combine() a cancelled input just never
+     * emits, which would leave Home loading forever.
+     */
+    private fun DocumentReference.watch(): Flow<DocumentSnapshot> = callbackFlow {
+        val registration = addSnapshotListener(MetadataChanges.INCLUDE) { snap, error ->
+            if (error != null) close(error) else if (snap != null) trySend(snap)
+        }
+        awaitClose { registration.remove() }
+    }
+
+    private suspend fun joinedCount(eventId: String): Int =
+        remembered("joined:$eventId", fallback = { 0 }) { joined(eventId).count().get(AggregateSource.SERVER).await().count.toInt() }
+
+    override suspend fun setJoined(eventId: String, joined: Boolean) {
+        val doc = joined(eventId).document(uid())
+        if (joined) {
+            doc.set(mapOf("uid" to uid(), "joinedAt" to FieldValue.serverTimestamp())).await()
+        } else {
+            doc.delete().await()
         }
     }
 
@@ -109,7 +202,7 @@ class FirestoreEvents(
         awaitCancellation()
     }
 
-    private fun liveHome(event: GameEvent): Flow<HomeState> {
+    private fun liveHome(event: GameEvent): Flow<HomeState.Live> {
         // The player count is a count() query, redone whenever the board moves (someone joins or scores).
         return combine(top(event.id, 3), myStats(event.id), freeRounds) { top3, mine, free -> Triple(top3, mine, free) }
             .mapLatest { (top3, mine, free) ->
@@ -162,8 +255,14 @@ class FirestoreEvents(
      * top 10 changes (so "para top 10" and your rank follow the players around you).
      */
     private fun myStats(eventId: String): Flow<Pair<Standing?, MyEventStats>> =
-        combine(board(eventId).document(uid()).snapshots(), ranked(eventId, 10).snapshots()) { entry, top10 -> entry to top10.documents }
-            .mapLatest { (entry, top10) ->
+        // MetadataChanges.INCLUDE: also when the same data switches from the phone's cache to the
+        // server (back online), so a rank computed offline is redone with the server's count.
+        combine(
+            board(eventId).document(uid()).snapshots(MetadataChanges.INCLUDE),
+            ranked(eventId, 10).snapshots(MetadataChanges.INCLUDE),
+        ) { entry, top10 -> Triple(entry, top10.documents, entry.metadata.isFromCache || top10.metadata.isFromCache) }
+            .distinctUntilChanged()
+            .mapLatest { (entry, top10, _) ->
                 val exists = entry.exists()
                 val stats = stats(eventId, entry.takeIf { exists }, top10)
                 val standing = if (exists) {
@@ -192,13 +291,26 @@ class FirestoreEvents(
         )
     }
 
-    /** 1 + players with a higher total + players with the same total who reached it earlier. */
-    private suspend fun rankOf(eventId: String, total: Int, reachedAt: Timestamp): Int = coroutineScope {
-        val higher = async { board(eventId).whereGreaterThan("total", total).count().get(AggregateSource.SERVER).await().count }
-        val earlierTies = async {
-            board(eventId).whereEqualTo("total", total).whereLessThan("reachedAt", reachedAt).count().get(AggregateSource.SERVER).await().count
+    /**
+     * 1 + players with a higher total + players with the same total who reached it earlier.
+     * count() only runs on the server, so offline (or when it fails) this falls back to the last
+     * rank the server gave for this same score, else to an estimate from the boards cached on the phone.
+     */
+    private suspend fun rankOf(eventId: String, total: Int, reachedAt: Timestamp): Int =
+        remembered("rank:$eventId:$total:${reachedAt.seconds}.${reachedAt.nanoseconds}", fallback = { cachedRank(eventId, total, reachedAt) }) {
+            coroutineScope {
+                val higher = async { board(eventId).whereGreaterThan("total", total).count().get(AggregateSource.SERVER).await().count }
+                val earlierTies = async {
+                    board(eventId).whereEqualTo("total", total).whereLessThan("reachedAt", reachedAt).count().get(AggregateSource.SERVER).await().count
+                }
+                (1 + higher.await() + earlierTies.await()).toInt()
+            }
         }
-        (1 + higher.await() + earlierTies.await()).toInt()
+
+    private suspend fun cachedRank(eventId: String, total: Int, reachedAt: Timestamp): Int {
+        val higher = board(eventId).whereGreaterThan("total", total).get(Source.CACHE).await().size()
+        val earlierTies = board(eventId).whereEqualTo("total", total).whereLessThan("reachedAt", reachedAt).get(Source.CACHE).await().size()
+        return 1 + higher + earlierTies
     }
 
     /** Points to pass the player right above; 1 when they only reached the same total earlier. */
@@ -211,7 +323,7 @@ class FirestoreEvents(
     }
 
     private suspend fun playerCount(eventId: String): Int =
-        runCatching { board(eventId).count().get(AggregateSource.SERVER).await().count.toInt() }.getOrDefault(0)
+        remembered("players:$eventId", fallback = { 0 }) { board(eventId).count().get(AggregateSource.SERVER).await().count.toInt() }
 
     // ---------------------------------------------------------------- one-off reads
 
@@ -220,11 +332,33 @@ class FirestoreEvents(
         return doc.toEvent(players = playerCount(eventId)) ?: throw IllegalStateException("Event $eventId not found")
     }
 
+    /** Finished events, newest first: official ("final") and still in anti-cheat review. */
     override suspend fun pastEvents(): List<GameEvent> =
-        events.whereEqualTo("status", "final").get().await().documents
+        events.get().await().documents
             .mapNotNull { it.toEvent(players = 0) }
+            .filter { it.status == EventStatus.FINAL || it.status == EventStatus.REVIEW }
             .sortedByDescending { it.endsAt }
             .map { it.copy(players = playerCount(it.id)) }
+
+    override suspend fun myEvents(): List<PlayedEvent> = coroutineScope {
+        val me = uid()
+        events.get().await().documents
+            .mapNotNull { it.toEvent(players = 0) }
+            .filter { it.status != EventStatus.UPCOMING }
+            .map { e ->
+                async {
+                    val entry = board(e.id).document(me).get().await()
+                    if (!entry.exists()) return@async null
+                    val total = entry.getLong("total")?.toInt() ?: 0
+                    val rank = async { rankOf(e.id, total, entry.getTimestamp("reachedAt") ?: Timestamp.now()) }
+                    val players = async { playerCount(e.id) }
+                    PlayedEvent(e.copy(players = players.await()), rank.await(), total, entry.getLong("rounds")?.toInt() ?: 0)
+                }
+            }
+            .awaitAll()
+            .filterNotNull()
+            .sortedByDescending { it.event.endsAt }
+    }
 
     override suspend fun playerScores(eventId: String, playerId: String): PlayerScores = coroutineScope {
         val event = async { event(eventId) }
@@ -265,7 +399,8 @@ class FirestoreEvents(
             podium = podium,
             me = me,
             myRounds = entry?.getLong("rounds")?.toInt() ?: 0,
-            earnedBadgeId = me?.let {
+            // Badges are handed out once results are official (see FirestoreRewards), not during review.
+            earnedBadgeId = me?.takeIf { e.status == EventStatus.FINAL }?.let {
                 when (it.tier) {
                     RewardTier.PARTICIPANT -> "participant"
                     else -> "${it.tier.name.lowercase()}-${e.id}"

@@ -60,6 +60,7 @@ import com.soymeksika.app.data.model.MyEventStats
 import com.soymeksika.app.data.model.RewardTier
 import com.soymeksika.app.data.model.Standing
 import com.soymeksika.app.ui.components.ErrorBox
+import com.soymeksika.app.ui.components.formatCount
 import com.soymeksika.app.ui.components.LoadingBox
 import com.soymeksika.app.ui.components.RankRow
 import com.soymeksika.app.ui.components.SoyPreview
@@ -393,6 +394,7 @@ private fun CurrentStandings(
             MyRankBar(
                 me,
                 stats,
+                board.event,
                 Modifier
                     .padding(top = 8.dp, bottom = 12.dp)
                     .clip(RoundedCornerShape(16.dp))
@@ -404,16 +406,20 @@ private fun CurrentStandings(
 
 /** The "Tú" row pinned above the bottom bar; stays visible while the list scrolls. */
 @Composable
-private fun MyRankBar(me: Standing, stats: MyEventStats, modifier: Modifier = Modifier) {
+private fun MyRankBar(me: Standing, stats: MyEventStats, event: GameEvent, modifier: Modifier = Modifier) {
     val colors = LocalSoyColors.current
     val shape = RoundedCornerShape(16.dp)
+    val players = formatCount(event.players)
     val progress = when {
+        // Once the event is over there is nothing left to chase: say where the player finished.
+        event.status == EventStatus.FINAL -> pluralStringResource(R.plurals.ranking_me_final, event.players, players)
+        event.status == EventStatus.REVIEW -> pluralStringResource(R.plurals.ranking_me_review, event.players, players)
         me.rank == 1 -> stringResource(R.string.ranking_me_first)
         me.rank <= 10 -> {
             val pts = stats.pointsToNextRank ?: 0
-            pluralStringResource(R.plurals.ranking_me_top10, pts, pts, me.rank - 1)
+            pluralStringResource(R.plurals.ranking_me_top10, pts, formatCount(pts), me.rank - 1)
         }
-        else -> pluralStringResource(R.plurals.ranking_me_outside, stats.pointsToTop10, stats.pointsToTop10)
+        else -> pluralStringResource(R.plurals.ranking_me_outside, stats.pointsToTop10, formatCount(stats.pointsToTop10))
     }
     Row(
         modifier
@@ -427,11 +433,11 @@ private fun MyRankBar(me: Standing, stats: MyEventStats, modifier: Modifier = Mo
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(
-            "${me.rank}",
+            stringResource(R.string.ranking_me_rank, me.rank),
             style = MaterialTheme.typography.titleMedium,
             color = colors.rosaLight,
             maxLines = 1,
-            modifier = Modifier.widthIn(min = 26.dp),
+            modifier = Modifier.widthIn(min = 34.dp),
         )
         Column(Modifier.weight(1f)) {
             Text(
@@ -443,7 +449,7 @@ private fun MyRankBar(me: Standing, stats: MyEventStats, modifier: Modifier = Mo
             )
             Text(progress, style = MaterialTheme.typography.bodySmall, color = colors.textSoft, maxLines = 2)
         }
-        Text("${me.score}", style = MaterialTheme.typography.labelLarge, color = colors.text)
+        Text(formatCount(me.score), style = MaterialTheme.typography.labelLarge, color = colors.text)
     }
 }
 

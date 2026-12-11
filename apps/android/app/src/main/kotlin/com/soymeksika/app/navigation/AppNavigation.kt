@@ -36,6 +36,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.soymeksika.app.data.model.EventStatus
 import com.soymeksika.app.data.model.Session
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.entryProvider
@@ -55,6 +56,7 @@ import com.soymeksika.app.ui.profile.RulesRoute
 import com.soymeksika.app.ui.profile.SoundSettingsRoute
 import com.soymeksika.app.ui.rewards.BadgeUnlockedRoute
 import com.soymeksika.app.ui.rewards.EventEndedRoute
+import com.soymeksika.app.ui.rewards.EventHistoryRoute
 import com.soymeksika.app.ui.rewards.LeaderboardRoute
 import com.soymeksika.app.ui.rewards.PlayerScoresRoute
 import com.soymeksika.app.ui.rewards.TrophyCaseRoute
@@ -145,7 +147,7 @@ fun AppNavigation(modifier: Modifier = Modifier) {
                 entry<Route.Profile> {
                     ProfileRoute(
                         onOpenTrophies = { navigator.navigate(Route.TrophyCase) },
-                        onOpenEventHistory = { navigator.navigate(Route.Ranking(showPast = true)) },
+                        onOpenEventHistory = { navigator.navigate(Route.EventHistory) },
                         onOpenRules = { navigator.navigate(Route.Rules) },
                         onOpenSoundSettings = { navigator.navigate(Route.SoundSettings) },
                     )
@@ -187,6 +189,19 @@ fun AppNavigation(modifier: Modifier = Modifier) {
                 }
                 entry<Route.PlayerScores> { key ->
                     PlayerScoresRoute(eventId = key.eventId, playerId = key.playerId, onBack = navigator::goBack)
+                }
+                entry<Route.EventHistory> {
+                    EventHistoryRoute(
+                        onBack = navigator::goBack,
+                        onOpen = { played ->
+                            // A live event opens its live ranking; a finished one, its results.
+                            if (played.event.status == EventStatus.LIVE) {
+                                navigator.navigate(Route.Ranking(played.event.id))
+                            } else {
+                                navigator.navigate(Route.EventEnded(played.event.id))
+                            }
+                        },
+                    )
                 }
                 entry<Route.TrophyCase> {
                     TrophyCaseRoute(onBack = navigator::goBack)

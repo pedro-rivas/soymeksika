@@ -35,6 +35,7 @@ import com.soymeksika.app.data.firebase.ApiGameRepository
 import com.soymeksika.app.data.mock.MockBackend
 import com.soymeksika.app.push.Push
 import com.soymeksika.app.push.PushTokens
+import com.soymeksika.app.push.EventReminders
 
 /**
  * Manual dependency container. With app/google-services.json (BuildConfig.FIREBASE_ENABLED) the
@@ -53,8 +54,8 @@ class AppContainer(context: Context, currentActivity: CurrentActivity) {
             backend
         }
     /** Events and rankings: live from Firestore with Firebase, else the mock. */
-    val events: EventRepository = if (BuildConfig.FIREBASE_ENABLED) FirestoreEvents(backend.freeRounds) else backend
-    private val firestoreRewards = if (BuildConfig.FIREBASE_ENABLED) FirestoreRewards() else null
+    val events: EventRepository = if (BuildConfig.FIREBASE_ENABLED) FirestoreEvents(context, backend.freeRounds) else backend
+    private val firestoreRewards = if (BuildConfig.FIREBASE_ENABLED) FirestoreRewards(context) else null
 
     /** Badges and hall of fame: from Firestore with Firebase, else the mock. */
     val rewards: RewardsRepository = firestoreRewards ?: backend
@@ -63,6 +64,9 @@ class AppContainer(context: Context, currentActivity: CurrentActivity) {
 
     /** Game sounds and music (generated on first use). */
     val sound: SoundFx by lazy { SoundFx(context) }
+
+    /** "Avísame cuando empiece": on-device notifications for joined events. */
+    val reminders = EventReminders(context)
 
     /** AdMob rewarded ads (Google's test ads in debug builds). */
     val ads = RewardedAds(context, currentActivity, BuildConfig.ADMOB_REWARDED_ID)
@@ -74,6 +78,14 @@ class AppContainer(context: Context, currentActivity: CurrentActivity) {
     )
 
     init {
+        // Reminders belong to the account that joined: drop them when that account signs out.
+        CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate).launch {
+            var wasSignedIn = false
+            auth.session.map { it is Session.SignedIn }.distinctUntilChanged().collect { signedIn ->
+                if (wasSignedIn && !signedIn) reminders.cancelAll()
+                wasSignedIn = signedIn
+            }
+        }
         // Profile numbers (record, events, trophies, new badges) come from the Firestore leaderboards
         // while someone is signed in.
         firestoreRewards?.let { rewards ->

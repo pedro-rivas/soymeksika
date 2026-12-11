@@ -1,5 +1,7 @@
 package com.soymeksika.app.data.firebase
 
+import android.content.Context
+import androidx.core.content.edit
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.AggregateSource
 import com.google.firebase.firestore.DocumentSnapshot
@@ -15,6 +17,9 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.tasks.await
@@ -33,7 +38,7 @@ data class ProfileStats(val record: Int, val eventsPlayed: Int, val trophies: In
  * - Your badges: a tier badge (corona / plata / bronce / top 10) for each finished event ("final")
  *   where you placed in the top 10, "Participante" once you've played any event, and the goals
  *   still open (win one, finish 2nd, reach 150 in a round). Badges from the latest finished event
- *   are marked new.
+ *   are marked new until the player opens their trophy case (remembered on this phone, per account).
  * - Hall of fame: the #1 of every finished event, newest first.
  * - Profile: best round (record), events played, trophies (top 3 in finished events), new badges.
  *
@@ -41,11 +46,31 @@ data class ProfileStats(val record: Int, val eventsPlayed: Int, val trophies: In
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class FirestoreRewards(
+    context: Context,
     private val db: FirebaseFirestore = FirebaseFirestore.getInstance(FirestoreProfiles.DATABASE),
     private val auth: FirebaseAuth = FirebaseAuth.getInstance(),
 ) : RewardsRepository {
 
     private val events get() = db.collection("events")
+
+    /** Per account: the latest finished event whose badges the player has already seen. */
+    private val seen = context.getSharedPreferences("rewards", Context.MODE_PRIVATE)
+    private val seenChanges = MutableStateFlow(0)
+
+    @Volatile private var latestFinished: String? = null
+
+    private fun seenEventId(): String? = auth.currentUser?.uid?.let { seen.getString("seen-$it", null) }
+
+    override fun markBadgesSeen() {
+        val uid = auth.currentUser?.uid ?: return
+        val latest = latestFinished ?: return
+        if (seen.getString("seen-$uid", null) == latest) return
+        seen.edit { putString("seen-$uid", latest) }
+        seenChanges.update { it + 1 }
+    }
+
+    /** The player's results in every event; recomputed when the events collection changes. */
+    private fun history(): Flow<List<Played>> = events.snapshots().mapLatest { snap -> myHistory(snap.documents) }
 
     /** One played event: where you finished and with what. */
     private data class Played(val eventId: String, val eventName: String, val endsAt: Instant, val final: Boolean, val rank: Int, val total: Int, val best: Int)
@@ -77,9 +102,11 @@ class FirestoreRewards(
     private fun badgesFrom(history: List<Played>): List<Badge> {
         val finished = history.filter { it.final }.sortedByDescending { it.endsAt }
         val latest = finished.firstOrNull()?.eventId
+        latestFinished = latest
+        val unseen = latest != null && latest != seenEventId()
         val earned = finished.mapNotNull { p ->
             val (prefix, name, mark, kind) = tierOf(p.rank) ?: return@mapNotNull null
-            Badge("$prefix-${p.eventId}", name, p.eventName, mark, kind, earned = true, isNew = p.eventId == latest, eventId = p.eventId)
+            Badge("$prefix-${p.eventId}", name, p.eventName, mark, kind, earned = true, isNew = unseen && p.eventId == latest, eventId = p.eventId)
         }
         val played = history.size
         val record = history.maxOfOrNull { it.best } ?: 0
@@ -102,7 +129,7 @@ class FirestoreRewards(
         else -> null
     }
 
-    override fun badges(): Flow<List<Badge>> = events.snapshots().mapLatest { snap -> badgesFrom(myHistory(snap.documents)) }
+    override fun badges(): Flow<List<Badge>> = combine(history(), seenChanges) { history, _ -> badgesFrom(history) }
 
     override suspend fun badge(badgeId: String): Badge =
         badges().first().firstOrNull { it.id == badgeId } ?: throw IllegalStateException("Badge $badgeId not found")
@@ -127,8 +154,7 @@ class FirestoreRewards(
     }
 
     /** Profile numbers for the signed-in player; updates when events change. */
-    fun profileStats(): Flow<ProfileStats> = events.snapshots().mapLatest { snap ->
-        val history = myHistory(snap.documents)
+    fun profileStats(): Flow<ProfileStats> = combine(history(), seenChanges) { history, _ ->
         val badges = badgesFrom(history)
         ProfileStats(
             record = history.maxOfOrNull { it.best } ?: 0,
