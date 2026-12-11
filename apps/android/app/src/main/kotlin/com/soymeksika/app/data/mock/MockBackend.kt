@@ -17,6 +17,7 @@ import com.soymeksika.app.data.model.HomeState
 import com.soymeksika.app.data.model.Leaderboard
 import com.soymeksika.app.data.model.MxState
 import com.soymeksika.app.data.model.MyEventStats
+import com.soymeksika.app.data.model.PlayedEvent
 import com.soymeksika.app.data.model.Player
 import com.soymeksika.app.data.model.PlayerRound
 import com.soymeksika.app.data.model.PlayerScores
@@ -25,6 +26,7 @@ import com.soymeksika.app.data.model.RoundOutcome
 import com.soymeksika.app.data.model.RoundTicket
 import com.soymeksika.app.data.model.Session
 import com.soymeksika.app.data.model.Standing
+import com.soymeksika.app.data.model.UpcomingEvent
 import com.soymeksika.app.data.model.VerifyResult
 import com.soymeksika.game.GameRules
 import com.soymeksika.game.Tap
@@ -67,6 +69,13 @@ class MockBackend : AuthRepository, EventRepository, GameRepository, RewardsRepo
         endsAt = now.plus(Duration.ofDays(10)),
         status = EventStatus.UPCOMING,
         players = 0,
+    )
+
+    private val laterEvent = upcomingEvent.copy(
+        id = "copa-del-amor",
+        name = "Copa del Amor",
+        startsAt = now.plus(Duration.ofDays(40)),
+        endsAt = now.plus(Duration.ofDays(47)),
     )
 
     private val pastEvents = listOf(
@@ -143,6 +152,11 @@ class MockBackend : AuthRepository, EventRepository, GameRepository, RewardsRepo
 
     fun currentPlayer(): Player = me.value
 
+    /** Profile numbers worked out from Firestore (Firebase builds). */
+    fun applyStats(record: Int, eventsPlayed: Int, trophies: Int, newBadges: Int) {
+        me.update { it.copy(record = record, eventsPlayed = eventsPlayed, trophies = trophies, newBadges = newBadges) }
+    }
+
     /** Puts a real account's profile on the mock player (used with Firebase sign-in). */
     fun applyProfile(nickname: String, state: String?, notifications: Boolean, accountLabel: String) {
         me.update { it.copy(nickname = nickname, state = state, notificationsOn = notifications, accountLabel = accountLabel) }
@@ -150,6 +164,9 @@ class MockBackend : AuthRepository, EventRepository, GameRepository, RewardsRepo
 
     /** Official rounds the player may start without an ad (one free per day, +1 per rewarded ad). */
     private val credits = MutableStateFlow(1)
+
+    /** Official rounds left before an ad is needed (shown on the home card). */
+    val freeRounds: StateFlow<Int> = credits.asStateFlow()
 
     /** Uses one official-round credit; false when the player must watch an ad first. */
     fun takeCredit(): Boolean {
@@ -253,7 +270,7 @@ class MockBackend : AuthRepository, EventRepository, GameRepository, RewardsRepo
     }
 
     private fun eventById(eventId: String): GameEvent =
-        (listOf(liveEvent, upcomingEvent) + pastEvents).firstOrNull { it.id == eventId } ?: liveEvent
+        (listOf(liveEvent, upcomingEvent, laterEvent) + pastEvents).firstOrNull { it.id == eventId } ?: liveEvent
 
     private fun standings(): List<Standing> {
         val all = (others + (me.value.nickname to myTotal.value)).sortedByDescending { it.second }
@@ -343,16 +360,28 @@ class MockBackend : AuthRepository, EventRepository, GameRepository, RewardsRepo
         )
     }
 
-    override fun home(): Flow<HomeState> = combine(DemoSettings.home, me, credits) { scenario, _, freeRounds ->
+    /** Upcoming events the player joined. */
+    private val joinedEvents = MutableStateFlow(emptySet<String>())
+
+    private fun upcomingList(joined: Set<String>): List<UpcomingEvent> =
+        listOf(upcomingEvent, laterEvent).map { e ->
+            val mine = e.id in joined
+            UpcomingEvent(e, joined = mine, joinedCount = (if (e.id == upcomingEvent.id) 312 else 48) + if (mine) 1 else 0)
+        }
+
+    override fun home(): Flow<HomeState> = combine(DemoSettings.home, me, credits, joinedEvents) { scenario, _, freeRounds, joined ->
+        val upcoming = upcomingList(joined)
         when (scenario) {
             DemoSettings.HomeScenario.LIVE -> HomeState.Live(
                 event = liveEvent,
                 myStats = myStats(),
                 top3 = standings().take(3),
                 freeRoundsLeft = freeRounds,
+                upcoming = upcoming,
             )
             DemoSettings.HomeScenario.UPCOMING -> HomeState.Upcoming(
-                event = upcomingEvent,
+                next = upcoming.first(),
+                later = upcoming.drop(1),
                 lastEvent = liveEvent.copy(status = EventStatus.FINAL),
                 lastEventRank = myStats().rank,
             )
@@ -391,9 +420,24 @@ class MockBackend : AuthRepository, EventRepository, GameRepository, RewardsRepo
         )
     }.onStart { latency() }
 
+    override suspend fun setJoined(eventId: String, joined: Boolean) {
+        latency()
+        joinedEvents.update { if (joined) it + eventId else it - eventId }
+    }
+
     override suspend fun pastEvents(): List<GameEvent> {
         latency()
         return pastEvents
+    }
+
+    override suspend fun myEvents(): List<PlayedEvent> {
+        latency()
+        val live = standings().first { it.isMe }
+        return listOf(PlayedEvent(liveEvent, live.rank, live.score, myRounds)) +
+            pastEvents.map { e ->
+                val mine = pastStandings(e.id).first { it.isMe }
+                PlayedEvent(e, mine.rank, mine.score, rounds = 9)
+            }
     }
 
     override suspend fun finalResults(eventId: String): FinalResults {
@@ -444,6 +488,11 @@ class MockBackend : AuthRepository, EventRepository, GameRepository, RewardsRepo
             else -> return badges.value.first { it.kind == BadgeKind.PARTICIPANT }
         }
         return Badge(badgeId, name, event.name, mark, kind, earned = true, isNew = true, eventId = event.id)
+    }
+
+    override fun markBadgesSeen() {
+        badges.update { list -> list.map { it.copy(isNew = false) } }
+        me.update { it.copy(newBadges = 0) }
     }
 
     override suspend fun hallOfFame(): List<Champion> {

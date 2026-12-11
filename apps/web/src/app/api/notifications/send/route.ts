@@ -1,22 +1,18 @@
-import { timingSafeEqual } from "node:crypto";
 import { getMessaging } from "firebase-admin/messaging";
+import { requireAdmin } from "../../../../lib/admin-key";
 import { adminApp, adminDb } from "../../../../lib/firebase-admin";
 import { NotifyError, parseNotifyRequest, sendNotification } from "../../../../lib/notifications/send";
 
 export const maxDuration = 10;
 
 /**
- * POST { title, body, uid?, eventId? } with `Authorization: Bearer <NOTIFY_API_KEY>`.
+ * POST { title, body, uid?, eventId? } with `Authorization: Bearer <ADMIN_API_KEY>`.
  * Without `uid` it goes to every player who turned on event notifications; with `uid`, to that
- * player's phones. For admins and scripts only: set NOTIFY_API_KEY as a secret in Vercel.
+ * player's phones.
  */
 export async function POST(request: Request) {
-  const key = process.env.NOTIFY_API_KEY?.trim();
-  if (!key) return Response.json({ error: "not-configured" }, { status: 503 });
-
-  const header = request.headers.get("authorization") ?? "";
-  const given = header.startsWith("Bearer ") ? header.slice("Bearer ".length).trim() : "";
-  if (!sameSecret(given, key)) return Response.json({ error: "unauthenticated" }, { status: 401 });
+  const denied = requireAdmin(request);
+  if (denied) return denied;
 
   let body: unknown;
   try {
@@ -33,10 +29,4 @@ export async function POST(request: Request) {
     console.error("notifications api error", e);
     return Response.json({ error: "internal" }, { status: 500 });
   }
-}
-
-function sameSecret(given: string, expected: string): boolean {
-  const a = Buffer.from(given);
-  const b = Buffer.from(expected);
-  return a.length === b.length && timingSafeEqual(a, b);
 }

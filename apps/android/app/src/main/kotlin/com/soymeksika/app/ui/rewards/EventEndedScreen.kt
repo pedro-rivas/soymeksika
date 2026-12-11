@@ -41,6 +41,7 @@ import com.soymeksika.app.data.model.FinalResults
 import com.soymeksika.app.data.model.RewardTier
 import com.soymeksika.app.data.model.Standing
 import com.soymeksika.app.ui.components.BackHeader
+import com.soymeksika.app.ui.components.formatCount
 import com.soymeksika.app.ui.components.ErrorBox
 import com.soymeksika.app.ui.components.LoadingBox
 import com.soymeksika.app.ui.components.SectionLabel
@@ -210,7 +211,7 @@ private fun PodiumColumn(
 ) {
     val colors = LocalSoyColors.current
     val description = standing?.let {
-        pluralStringResource(R.plurals.ended_podium_cd, it.score, place, it.nickname, it.score)
+        pluralStringResource(R.plurals.ended_podium_cd, it.score, place, it.nickname, formatCount(it.score))
     }.orEmpty()
     Column(
         modifier.clearAndSetSemantics { if (standing != null) contentDescription = description },
@@ -226,7 +227,7 @@ private fun PodiumColumn(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text("${standing.score}", style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp), color = colors.textSoft)
+            Text(formatCount(standing.score), style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp), color = colors.textSoft)
         }
         Box(
             Modifier
@@ -262,7 +263,7 @@ private fun MyFinalResult(results: FinalResults) {
             Text(
                 stringResource(
                     R.string.ended_points_rounds,
-                    pluralStringResource(R.plurals.ended_points, me.score, me.score),
+                    pluralStringResource(R.plurals.ended_points, me.score, formatCount(me.score)),
                     pluralStringResource(R.plurals.ended_rounds, results.myRounds, results.myRounds),
                 ),
                 style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp),
@@ -270,18 +271,33 @@ private fun MyFinalResult(results: FinalResults) {
                 modifier = Modifier.alignByBaseline(),
             )
         }
+        // Rewards are handed out once results are official; during review they are only pending.
+        val official = results.event.status == EventStatus.FINAL
         Text(
-            stringResource(
-                when (me.tier) {
-                    RewardTier.CROWN -> R.string.ended_earned_crown
-                    RewardTier.SILVER -> R.string.ended_earned_silver
-                    RewardTier.BRONZE -> R.string.ended_earned_bronze
-                    RewardTier.TOP10 -> R.string.ended_earned_top10
-                    RewardTier.PARTICIPANT -> R.string.ended_earned_participant
-                },
-            ),
+            if (official) {
+                stringResource(
+                    when (me.tier) {
+                        RewardTier.CROWN -> R.string.ended_earned_crown
+                        RewardTier.SILVER -> R.string.ended_earned_silver
+                        RewardTier.BRONZE -> R.string.ended_earned_bronze
+                        RewardTier.TOP10 -> R.string.ended_earned_top10
+                        RewardTier.PARTICIPANT -> R.string.ended_earned_participant
+                    },
+                )
+            } else {
+                stringResource(
+                    when (me.tier) {
+                        RewardTier.CROWN -> R.string.ended_pending_crown
+                        RewardTier.SILVER -> R.string.ended_pending_silver
+                        RewardTier.BRONZE -> R.string.ended_pending_bronze
+                        RewardTier.TOP10 -> R.string.ended_pending_top10
+                        RewardTier.PARTICIPANT -> R.string.ended_pending_participant
+                    },
+                    results.officialResultsDate,
+                )
+            },
             style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp),
-            color = colors.green,
+            color = if (official) colors.green else colors.gold,
         )
     }
 }

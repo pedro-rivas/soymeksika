@@ -18,7 +18,7 @@ fun HomeRoute(
     onOpenEventResults: (eventId: String) -> Unit,
 ) {
     val container = LocalContext.current.appContainer
-    val viewModel = viewModel { HomeViewModel(container.events, container.auth) }
+    val viewModel = viewModel { HomeViewModel(container.events, container.auth, container.reminders) }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val requestNotifications = rememberNotificationPermission()
     HomeScreen(
@@ -28,9 +28,10 @@ fun HomeRoute(
         onOpenEvent = onOpenEvent,
         onOpenLeaderboard = onOpenLeaderboard,
         onOpenEventResults = onOpenEventResults,
-        onToggleRemindMe = {
-            // Turning the reminder off never needs the permission.
-            if (state.remindMe) viewModel.toggleRemindMe() else requestNotifications { granted -> if (granted) viewModel.toggleRemindMe() }
+        onSetJoined = { event, join ->
+            // Joining asks for the notification permission (for the reminder); the player joins
+            // either way. Leaving never needs it.
+            if (join) requestNotifications { viewModel.setJoined(event, true) } else viewModel.setJoined(event, false)
         },
         onEnableNotifications = { requestNotifications { granted -> if (granted) viewModel.enableNotifications() } },
         onRetry = viewModel::retry,

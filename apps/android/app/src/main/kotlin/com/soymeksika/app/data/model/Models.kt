@@ -93,11 +93,27 @@ data class PlayerScores(
     val rounds: List<PlayerRound>,
 )
 
+/** One event the signed-in player has points in, for Perfil → Historial de eventos. */
+data class PlayedEvent(
+    val event: GameEvent,
+    val rank: Int,
+    val total: Int,
+    val rounds: Int,
+)
+
 data class Leaderboard(
     val event: GameEvent,
     val top: List<Standing>,
     val me: Standing?,
     val myStats: MyEventStats?,
+)
+
+/** An event that hasn't started, and whether the player joined it (reminder when it starts). */
+data class UpcomingEvent(
+    val event: GameEvent,
+    val joined: Boolean = false,
+    /** Players who joined ("N inscritos"). */
+    val joinedCount: Int = 0,
 )
 
 sealed interface HomeState {
@@ -106,10 +122,16 @@ sealed interface HomeState {
         val myStats: MyEventStats,
         val top3: List<Standing>,
         val freeRoundsLeft: Int,
+        /** Every event still to come, soonest first. */
+        val upcoming: List<UpcomingEvent> = emptyList(),
+        /** Other events live at the same time ("También en vivo"), ending soonest first. */
+        val alsoLive: List<GameEvent> = emptyList(),
     ) : HomeState
 
+    /** Nothing live: the next event up top with its countdown, the others after it. */
     data class Upcoming(
-        val event: GameEvent,
+        val next: UpcomingEvent,
+        val later: List<UpcomingEvent>,
         val lastEvent: GameEvent?,
         val lastEventRank: Int?,
     ) : HomeState

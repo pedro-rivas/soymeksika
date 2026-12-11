@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -58,16 +60,23 @@ import com.soymeksika.app.data.model.MyEventStats
 import com.soymeksika.app.data.model.RewardTier
 import com.soymeksika.app.data.model.Standing
 import com.soymeksika.app.ui.components.ErrorBox
+import com.soymeksika.app.ui.components.formatCount
 import com.soymeksika.app.ui.components.LoadingBox
 import com.soymeksika.app.ui.components.RankRow
 import com.soymeksika.app.ui.components.SoyPreview
 import com.soymeksika.app.ui.theme.LocalSoyColors
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import com.soymeksika.app.ui.components.SoyButton
+import com.soymeksika.app.ui.components.SoyButtonStyle
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -79,6 +88,9 @@ sealed interface CurrentTabState {
     data object Loading : CurrentTabState
 
     data object Error : CurrentTabState
+
+    /** No event is live right now (the tab switches to it by itself when one starts). */
+    data object NoLiveEvent : CurrentTabState
 
     data class Content(val board: Leaderboard) : CurrentTabState
 }
@@ -108,7 +120,6 @@ class LeaderboardViewModel(
     private val _state = MutableStateFlow(LeaderboardUiState())
     val state: StateFlow<LeaderboardUiState> = _state.asStateFlow()
 
-    private var resolvedEventId: String? = eventId
     private var boardJob: Job? = null
     private var pastJob: Job? = null
 
@@ -140,17 +151,22 @@ class LeaderboardViewModel(
         loadPast()
     }
 
-    /** The given event, else the live one from the home state, else the fallback id. */
-    private suspend fun liveEventId(): String {
-        resolvedEventId?.let { return it }
-        val home = attempt { events.home().first() }.getOrNull()
-        return ((home as? HomeState.Live)?.event?.id ?: LIVE_EVENT_FALLBACK_ID).also { resolvedEventId = it }
+    /**
+     * The given event's board; without one, the live event's board, following the home state so
+     * the tab switches by itself when an event starts or ends.
+     */
+    private fun boardOrNoLive(): Flow<Leaderboard?> {
+        eventId?.let { id -> return events.leaderboard(id) }
+        return events.home()
+            .map { (it as? HomeState.Live)?.event?.id }
+            .distinctUntilChanged()
+            .flatMapLatest { id -> if (id == null) flowOf(null) else events.leaderboard(id) }
     }
 
     private fun loadBoard() {
         boardJob?.cancel()
         boardJob = viewModelScope.launch {
-            events.leaderboard(liveEventId())
+            boardOrNoLive()
                 .catch {
                     _state.update { s ->
                         s.copy(
@@ -159,7 +175,10 @@ class LeaderboardViewModel(
                         )
                     }
                 }
-                .collect { board -> _state.update { it.copy(current = CurrentTabState.Content(board), isRefreshing = false) } }
+                .collect { board ->
+                    val current = if (board == null) CurrentTabState.NoLiveEvent else CurrentTabState.Content(board)
+                    _state.update { it.copy(current = current, isRefreshing = false) }
+                }
         }
     }
 
@@ -222,6 +241,7 @@ fun LeaderboardScreen(
             LeaderboardTab.CURRENT -> when (val current = state.current) {
                 CurrentTabState.Loading -> LoadingBox(Modifier.weight(1f))
                 CurrentTabState.Error -> ErrorBox(stringResource(R.string.error_generic), onRetryCurrent, Modifier.weight(1f))
+                CurrentTabState.NoLiveEvent -> NoLiveEvent(onSeePast = { onSelectTab(LeaderboardTab.PAST) }, Modifier.weight(1f))
                 is CurrentTabState.Content -> CurrentStandings(
                     board = current.board,
                     isRefreshing = state.isRefreshing,
@@ -327,8 +347,17 @@ private fun CurrentStandings(
                 .weight(1f)
                 .fillMaxWidth(),
         ) {
+            val listState = rememberLazyListState()
+            // The ranking updates live. Rows are keyed, so Compose would keep the old first row in
+            // place when someone climbs above it and the new #1 would sit hidden above the screen:
+            // stay pinned to the top if the player was already looking at the top.
+            val leader = board.top.firstOrNull()?.playerId
+            LaunchedEffect(leader) {
+                if (listState.firstVisibleItemIndex <= 1) listState.scrollToItem(0)
+            }
             LazyColumn(
                 Modifier.fillMaxSize(),
+                state = listState,
                 contentPadding = PaddingValues(vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -343,7 +372,7 @@ private fun CurrentStandings(
                         )
                     }
                 }
-                items(board.top, key = { it.nickname }, contentType = { "standing" }) { standing ->
+                items(board.top, key = { it.playerId }, contentType = { "standing" }) { standing ->
                     RankRow(
                         standing = standing,
                         modifier = Modifier
@@ -365,6 +394,7 @@ private fun CurrentStandings(
             MyRankBar(
                 me,
                 stats,
+                board.event,
                 Modifier
                     .padding(top = 8.dp, bottom = 12.dp)
                     .clip(RoundedCornerShape(16.dp))
@@ -376,16 +406,20 @@ private fun CurrentStandings(
 
 /** The "Tú" row pinned above the bottom bar; stays visible while the list scrolls. */
 @Composable
-private fun MyRankBar(me: Standing, stats: MyEventStats, modifier: Modifier = Modifier) {
+private fun MyRankBar(me: Standing, stats: MyEventStats, event: GameEvent, modifier: Modifier = Modifier) {
     val colors = LocalSoyColors.current
     val shape = RoundedCornerShape(16.dp)
+    val players = formatCount(event.players)
     val progress = when {
+        // Once the event is over there is nothing left to chase: say where the player finished.
+        event.status == EventStatus.FINAL -> pluralStringResource(R.plurals.ranking_me_final, event.players, players)
+        event.status == EventStatus.REVIEW -> pluralStringResource(R.plurals.ranking_me_review, event.players, players)
         me.rank == 1 -> stringResource(R.string.ranking_me_first)
         me.rank <= 10 -> {
             val pts = stats.pointsToNextRank ?: 0
-            pluralStringResource(R.plurals.ranking_me_top10, pts, pts, me.rank - 1)
+            pluralStringResource(R.plurals.ranking_me_top10, pts, formatCount(pts), me.rank - 1)
         }
-        else -> pluralStringResource(R.plurals.ranking_me_outside, stats.pointsToTop10, stats.pointsToTop10)
+        else -> pluralStringResource(R.plurals.ranking_me_outside, stats.pointsToTop10, formatCount(stats.pointsToTop10))
     }
     Row(
         modifier
@@ -399,11 +433,11 @@ private fun MyRankBar(me: Standing, stats: MyEventStats, modifier: Modifier = Mo
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(
-            "${me.rank}",
+            stringResource(R.string.ranking_me_rank, me.rank),
             style = MaterialTheme.typography.titleMedium,
             color = colors.rosaLight,
             maxLines = 1,
-            modifier = Modifier.widthIn(min = 26.dp),
+            modifier = Modifier.widthIn(min = 34.dp),
         )
         Column(Modifier.weight(1f)) {
             Text(
@@ -415,7 +449,7 @@ private fun MyRankBar(me: Standing, stats: MyEventStats, modifier: Modifier = Mo
             )
             Text(progress, style = MaterialTheme.typography.bodySmall, color = colors.textSoft, maxLines = 2)
         }
-        Text("${me.score}", style = MaterialTheme.typography.labelLarge, color = colors.text)
+        Text(formatCount(me.score), style = MaterialTheme.typography.labelLarge, color = colors.text)
     }
 }
 
@@ -496,6 +530,26 @@ private fun PastEventRow(event: GameEvent, subtitle: String, openLabel: String, 
 }
 
 // ------------------------------------------------------------------ previews
+
+/** The current tab when nothing is live: say so and point to past results. */
+@Composable
+private fun NoLiveEvent(onSeePast: () -> Unit, modifier: Modifier = Modifier) {
+    Column(
+        modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            stringResource(R.string.ranking_no_live),
+            style = MaterialTheme.typography.bodyLarge,
+            color = LocalSoyColors.current.textSoft,
+            textAlign = TextAlign.Center,
+        )
+        SoyButton(stringResource(R.string.ranking_see_past), onClick = onSeePast, style = SoyButtonStyle.Secondary)
+    }
+}
 
 @Preview(widthDp = 390, heightDp = 768)
 @Composable

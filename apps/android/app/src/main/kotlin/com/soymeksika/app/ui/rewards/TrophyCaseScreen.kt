@@ -41,6 +41,7 @@ import com.soymeksika.app.data.RewardsRepository
 import com.soymeksika.app.data.model.Badge
 import com.soymeksika.app.data.model.Champion
 import com.soymeksika.app.ui.components.BadgeMedal
+import com.soymeksika.app.ui.components.formatCount
 import com.soymeksika.app.ui.components.ErrorBox
 import com.soymeksika.app.ui.components.LoadingBox
 import com.soymeksika.app.ui.components.SoyPreview
@@ -79,6 +80,11 @@ class TrophyCaseViewModel(private val rewards: RewardsRepository) : ViewModel() 
     }
 
     fun retry() = load()
+
+    /** Leaving the trophy case: the new badges have been seen, so "nueva" clears on the profile. */
+    override fun onCleared() {
+        rewards.markBadgesSeen()
+    }
 
     private fun load() {
         job?.cancel()
@@ -260,7 +266,7 @@ private fun ChampionRow(champion: Champion, subtitle: String, modifier: Modifier
             )
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Text("${champion.score}", style = MaterialTheme.typography.titleMedium, color = colors.text)
+        Text(formatCount(champion.score), style = MaterialTheme.typography.titleMedium, color = colors.text)
     }
 }
 

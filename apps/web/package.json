@@ -8,7 +8,9 @@
     "start": "next start",
     "lint": "eslint",
     "test:rounds": "npx -y firebase-tools@latest emulators:exec --config ../../firebase.json --only firestore,auth --project demo-soymeksika \"node --import tsx --test src/lib/rounds/*.test.ts\"",
-    "test:notifications": "npx -y firebase-tools@latest emulators:exec --config ../../firebase.json --only firestore,auth --project demo-soymeksika \"node --import tsx --test src/lib/notifications/*.test.ts\""
+    "test:notifications": "npx -y firebase-tools@latest emulators:exec --config ../../firebase.json --only firestore,auth --project demo-soymeksika \"node --import tsx --test src/lib/notifications/*.test.ts\"",
+    "test:events": "npx -y firebase-tools@latest emulators:exec --config ../../firebase.json --only firestore,auth --project demo-soymeksika \"node --import tsx --test src/lib/events/*.test.ts\"",
+    "events": "node --import tsx scripts/events.ts"
   },
   "dependencies": {
     "@ai-sdk/openai": "^4.0.42",

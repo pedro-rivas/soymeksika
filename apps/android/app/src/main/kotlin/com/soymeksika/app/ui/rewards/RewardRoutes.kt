@@ -76,6 +76,14 @@ fun BadgeUnlockedRoute(badgeId: String, onClose: () -> Unit, onOpenTrophies: () 
 }
 
 @Composable
+fun EventHistoryRoute(onBack: () -> Unit, onOpen: (com.soymeksika.app.data.model.PlayedEvent) -> Unit) {
+    val container = LocalContext.current.appContainer
+    val viewModel = viewModel { EventHistoryViewModel(container.events) }
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    EventHistoryScreen(state = state, onBack = onBack, onOpen = onOpen, onRetry = viewModel::retry)
+}
+
+@Composable
 fun TrophyCaseRoute(onBack: () -> Unit) {
     val container = LocalContext.current.appContainer
     val viewModel = viewModel { TrophyCaseViewModel(container.rewards) }

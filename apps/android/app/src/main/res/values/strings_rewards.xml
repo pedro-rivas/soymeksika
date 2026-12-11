@@ -20,17 +20,30 @@
   <string name="ranking_tag_trophy">trofeo</string>
   <string name="ranking_tag_top10">top 10</string>
   <string name="ranking_me_name">Tú · %1$s</string>
+  <string name="ranking_me_rank">#%1$d</string>
   <string name="ranking_me_first">¡Vas en primer lugar!</string>
   <plurals name="ranking_me_top10">
-    <item quantity="one">En el top 10 · %1$d pt para el #%2$d</item>
-    <item quantity="many">En el top 10 · %1$d pts para el #%2$d</item>
-    <item quantity="other">En el top 10 · %1$d pts para el #%2$d</item>
+    <item quantity="one">En el top 10 · %1$s pt para el #%2$d</item>
+    <item quantity="many">En el top 10 · %1$s pts para el #%2$d</item>
+    <item quantity="other">En el top 10 · %1$s pts para el #%2$d</item>
   </plurals>
   <plurals name="ranking_me_outside">
-    <item quantity="one">+%1$d pt para el top 10</item>
-    <item quantity="many">+%1$d pts para el top 10</item>
-    <item quantity="other">+%1$d pts para el top 10</item>
+    <item quantity="one">+%1$s pt para el top 10</item>
+    <item quantity="many">+%1$s pts para el top 10</item>
+    <item quantity="other">+%1$s pts para el top 10</item>
   </plurals>
+  <plurals name="ranking_me_final">
+    <item quantity="one">Resultado final · de %1$s jugador</item>
+    <item quantity="many">Resultado final · de %1$s jugadores</item>
+    <item quantity="other">Resultado final · de %1$s jugadores</item>
+  </plurals>
+  <plurals name="ranking_me_review">
+    <item quantity="one">Resultado en revisión · de %1$s jugador</item>
+    <item quantity="many">Resultado en revisión · de %1$s jugadores</item>
+    <item quantity="other">Resultado en revisión · de %1$s jugadores</item>
+  </plurals>
+  <string name="ranking_no_live">No hay un evento en vivo ahora. Cuando empiece el siguiente, su ranking aparece aquí.</string>
+  <string name="ranking_see_past">Ver eventos pasados</string>
   <string name="ranking_empty">Nadie ha jugado este evento todavía. ¡Sé el primero!</string>
   <string name="ranking_past_empty">Todavía no hay eventos pasados.</string>
   <string name="ranking_past_ended">Terminó el %1$s</string>
@@ -42,16 +55,16 @@
   <string name="ended_review_note">Resultados en revisión antifraude. Ganadores oficiales: %1$s.</string>
   <string name="ended_final_note">Resultados oficiales.</string>
   <plurals name="ended_podium_cd">
-    <item quantity="one">Lugar %1$d: %2$s, %3$d punto</item>
-    <item quantity="many">Lugar %1$d: %2$s, %3$d puntos</item>
-    <item quantity="other">Lugar %1$d: %2$s, %3$d puntos</item>
+    <item quantity="one">Lugar %1$d: %2$s, %3$s punto</item>
+    <item quantity="many">Lugar %1$d: %2$s, %3$s puntos</item>
+    <item quantity="other">Lugar %1$d: %2$s, %3$s puntos</item>
   </plurals>
   <string name="ended_my_result">Tu resultado final</string>
   <string name="ended_rank">#%1$d</string>
   <plurals name="ended_points">
-    <item quantity="one">%1$d pt</item>
-    <item quantity="many">%1$d pts</item>
-    <item quantity="other">%1$d pts</item>
+    <item quantity="one">%1$s pt</item>
+    <item quantity="many">%1$s pts</item>
+    <item quantity="other">%1$s pts</item>
   </plurals>
   <plurals name="ended_rounds">
     <item quantity="one">%1$d partida</item>
@@ -64,6 +77,11 @@
   <string name="ended_earned_bronze">¡Ganaste el trofeo de bronce!</string>
   <string name="ended_earned_top10">¡Ganaste la insignia Top 10!</string>
   <string name="ended_earned_participant">Ganaste la insignia de participante.</string>
+  <string name="ended_pending_crown">Vas por la corona. Se confirma el %1$s, cuando terminen la revisión.</string>
+  <string name="ended_pending_silver">Vas por el trofeo de plata. Se confirma el %1$s, cuando terminen la revisión.</string>
+  <string name="ended_pending_bronze">Vas por el trofeo de bronce. Se confirma el %1$s, cuando terminen la revisión.</string>
+  <string name="ended_pending_top10">Vas por la insignia Top 10. Se confirma el %1$s, cuando terminen la revisión.</string>
+  <string name="ended_pending_participant">Tu insignia de participante llega el %1$s, con los resultados oficiales.</string>
   <string name="ended_not_played">No jugaste en este evento.</string>
   <string name="ended_view_badge">Ver mi insignia</string>
   <string name="ended_view_ranking">Ver ranking final completo</string>
@@ -82,13 +100,13 @@
   <string name="badge_headline_participant">¡Insignia de participante!</string>
   <string name="badge_headline_milestone">¡Insignia %1$s!</string>
   <plurals name="badge_explanation_result">
-    <item quantity="one">Terminaste en el lugar #%1$d con %2$d punto. La insignia ya está en tu perfil.</item>
-    <item quantity="many">Terminaste en el lugar #%1$d con %2$d puntos. La insignia ya está en tu perfil.</item>
-    <item quantity="other">Terminaste en el lugar #%1$d con %2$d puntos. La insignia ya está en tu perfil.</item>
+    <item quantity="one">Terminaste en el lugar #%1$d con %2$s punto. La insignia ya está en tu perfil.</item>
+    <item quantity="many">Terminaste en el lugar #%1$d con %2$s puntos. La insignia ya está en tu perfil.</item>
+    <item quantity="other">Terminaste en el lugar #%1$d con %2$s puntos. La insignia ya está en tu perfil.</item>
   </plurals>
   <string name="badge_explanation_generic">La insignia ya está en tu perfil.</string>
   <string name="badge_pill_rank">Lugar #%1$d de %2$s</string>
-  <string name="badge_pill_record">Total: %1$d pts</string>
+  <string name="badge_pill_record">Total: %1$s pts</string>
   <string name="badge_share">Compartir mi logro</string>
   <string name="badge_share_chooser">Compartir mi logro</string>
   <string name="badge_share_text_crown">¡Quedé en primer lugar en %1$s en SoyMeksika!</string>
@@ -108,6 +126,18 @@
   <string name="trophies_hall_event">%1$s · %2$s</string>
   <string name="trophies_hall_empty">Todavía no hay campeones.</string>
   <string name="trophies_footer">Trofeos e insignias son reconocimientos digitales, sin valor monetario.</string>
+  <!-- Event history (Perfil → Historial de eventos) -->
+  <string name="history_title">Historial de eventos</string>
+  <string name="history_empty">Todavía no juegas ningún evento. Tus resultados aparecen aquí.</string>
+  <string name="history_live">En vivo · termina el %1$s</string>
+  <string name="history_review">En revisión · terminó el %1$s</string>
+  <string name="history_final">Terminó el %1$s</string>
+  <plurals name="history_result">
+    <item quantity="one">#%1$d de %2$s · %3$s pt</item>
+    <item quantity="many">#%1$d de %2$s · %3$s pts</item>
+    <item quantity="other">#%1$d de %2$s · %3$s pts</item>
+  </plurals>
+  <string name="history_open">ver resultados</string>
   <!-- Player scores (tap a player on the ranking) -->
   <string name="ranking_open_player">ver sus puntos</string>
   <string name="player_me">%1$s (tú)</string>

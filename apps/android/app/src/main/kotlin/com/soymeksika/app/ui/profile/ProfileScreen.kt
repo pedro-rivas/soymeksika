@@ -1,6 +1,7 @@
 package com.soymeksika.app.ui.profile
 
 import com.soymeksika.app.ui.components.rememberNotificationPermission
+import com.soymeksika.app.ui.components.formatCount
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.widget.Toast
@@ -228,7 +229,7 @@ fun ProfileScreen(state: ProfileUiState, showDemo: Boolean, actions: ProfileActi
     ) {
         ProfileHeader(player)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StatTile(stringResource(R.string.profile_stat_record), "${player.record}", Modifier.weight(1f))
+            StatTile(stringResource(R.string.profile_stat_record), formatCount(player.record), Modifier.weight(1f))
             StatTile(stringResource(R.string.profile_stat_events), "${player.eventsPlayed}", Modifier.weight(1f))
             StatTile(stringResource(R.string.profile_stat_trophies), "${player.trophies}", Modifier.weight(1f))
         }

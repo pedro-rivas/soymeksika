@@ -116,6 +116,17 @@ class FirebaseAuthRepository(
     }
 
     override suspend fun signInWithGoogle(): GoogleSignInResult {
+        // Emulator builds: the Auth emulator has no Google, so sign in a throwaway test user.
+        if (BuildConfig.EMULATOR_HOST.isNotEmpty()) {
+            resolvingProfile.value = true
+            try {
+                auth.signInAnonymously().await()
+                onSignedIn()
+            } finally {
+                resolvingProfile.value = false
+            }
+            return GoogleSignInResult.Ok
+        }
         val host = activity() ?: return GoogleSignInResult.Failed("Abre la app para continuar.")
         tracker.event(Events.AUTH_GOOGLE_START)
         // The button flow: shows every Google account on the device, including ones that need re-auth.
